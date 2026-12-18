@@ -1,0 +1,3163 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CHẠM TRÁN VÔ TẬN: VÙNG CHẾT ĐA CHIỀU</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090d16;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        h1, h2, h3, .font-tech {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        .map-card {
+            transition: all 0.25s ease;
+            border: 2px solid transparent;
+        }
+        .map-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(56, 189, 248, 0.6);
+        }
+        .map-card.selected {
+            border-color: #38bdf8;
+            background: rgba(14, 165, 233, 0.15);
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+        }
+        .btn-glow {
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(14, 165, 233, 0.35);
+        }
+        .btn-glow:hover:not(:disabled) {
+            transform: scale(1.03);
+            box-shadow: 0 6px 25px rgba(14, 165, 233, 0.6);
+        }
+        .btn-glow:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+        .pulse-danger {
+            animation: pulseRed 1.5s infinite;
+        }
+        @keyframes pulseRed {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
+            50% { box-shadow: 0 0 15px 4px rgba(239, 68, 68, 0.8); }
+        }
+        .touch-pad {
+            touch-action: none;
+        }
+        .touch-btn {
+            touch-action: manipulation;
+        }
+        /* Custom scrollbar for small panels */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+        ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.6); border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <!-- GAME CANVAS -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- LOBBY / MAIN MENU OVERLAY -->
+    <div id="lobbyOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
+        <div class="w-full max-w-5xl glass-panel rounded-2xl p-6 md:p-8 flex flex-col gap-6 my-auto">
+            <!-- Header -->
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-700/60 pb-4">
+                <div>
+                    <div class="inline-block px-3 py-1 rounded-full text-xs font-bold tracking-widest bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-2">
+                        TOP-DOWN SURVIVAL • EXTRACTION-LITE
+                    </div>
+                    <h1 class="text-3xl md:text-5xl font-bold tracking-tight bg-gradient-to-r from-sky-300 via-white to-amber-300 bg-clip-text text-transparent">
+                        CHẠM TRÁN VÔ TẬN
+                    </h1>
+                    <p class="text-slate-400 text-sm md:text-base mt-1">Vùng Chết Đa Chiều — Cân bằng trọng lượng balo, rút lui sớm hay sinh tồn tới cuối?</p>
+                </div>
+                <!-- Meta Stats -->
+                <div class="flex flex-wrap gap-3">
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2 text-center min-w-[90px]">
+                        <div class="text-xs text-slate-400">KHO TIỀN</div>
+                        <div id="metaMoney" class="text-xl font-bold font-tech text-amber-400">0</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2 text-center min-w-[80px]">
+                        <div class="text-xs text-slate-400">THẮNG</div>
+                        <div id="metaWins" class="text-xl font-bold font-tech text-emerald-400">0</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2 text-center min-w-[80px]">
+                        <div class="text-xs text-slate-400">KỶ LỤC HẠ</div>
+                        <div id="metaBestKills" class="text-xl font-bold font-tech text-rose-400">0</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2 text-center min-w-[85px]">
+                        <div class="text-xs text-slate-400">WAVE ENDLESS</div>
+                        <div id="metaBestWave" class="text-xl font-bold font-tech text-purple-400">0</div>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2 text-center min-w-[85px]">
+                        <div class="text-xs text-slate-400">ĐIỂM ENDLESS</div>
+                        <div id="metaBestScore" class="text-xl font-bold font-tech text-cyan-400">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mode & Mobile Quick Toggles -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                <div class="flex gap-2">
+                    <button id="modeStandardBtn" onclick="selectGameMode('standard')" class="flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-sky-600 text-white transition">
+                        🎯 Chuẩn (4 Đợt)
+                    </button>
+                    <button id="modeEndlessBtn" onclick="selectGameMode('endless')" class="flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">
+                        ♾️ Endless Mode
+                    </button>
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                    <span class="text-xs text-slate-400">Chế độ ĐT:</span>
+                    <button id="mobileModeToggleBtn" onclick="toggleMobileMode()" class="px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200 transition">
+                        📱 Tự động: TẮT
+                    </button>
+                </div>
+                <div class="flex items-center justify-center md:justify-end gap-2">
+                    <button id="shakeToggleBtn" onclick="toggleSetting('shake')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+                        📳 Rung: BẬT
+                    </button>
+                    <button id="particlesToggleBtn" onclick="toggleSetting('particles')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+                        ✨ Hạt: BẬT
+                    </button>
+                </div>
+            </div>
+
+            <!-- Map Selection -->
+            <div>
+                <h2 class="text-lg font-tech font-bold text-slate-200 mb-3 flex items-center gap-2">
+                    <span class="w-2 h-5 bg-sky-400 rounded-full"></span> CHỌN BỐI CẢNH CHIẾN ĐẤU
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Map 1 -->
+                    <div class="map-card selected rounded-xl p-4 bg-slate-900/80 cursor-pointer flex flex-col justify-between" data-map="flooded" onclick="selectMap('flooded')">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-2xl">🌊</span>
+                                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">Thủy triều dâng</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white">Đô Thị Ngập Lụt</h3>
+                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">Giao tranh giữa các tòa nhà nổi. Thủy triều dâng theo chu kỳ làm chậm bước chân và đẩy nhẹ người chơi trên vùng nước trũng.</p>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-slate-800 text-[11px] text-cyan-400">
+                            Bo biến đổi: Khói độc & Sóng dâng
+                        </div>
+                    </div>
+                    <!-- Map 2 -->
+                    <div class="map-card rounded-xl p-4 bg-slate-900/80 cursor-pointer flex flex-col justify-between" data-map="arctic" onclick="selectMap('arctic')">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-2xl">❄️</span>
+                                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300">Bão tuyết & Băng mỏng</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white">Trạm Băng Giá</h3>
+                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">Đêm cực quang lung linh. Tầm nhìn hẹp do bão tuyết. Bắn súng nhiều trên mảng băng mỏng sẽ gây nứt vỡ và sụp hố băng!</p>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-slate-800 text-[11px] text-indigo-400">
+                            Bo biến đổi: Mất điện / Thu hẹp tầm nhìn
+                        </div>
+                    </div>
+                    <!-- Map 3 -->
+                    <div class="map-card rounded-xl p-4 bg-slate-900/80 cursor-pointer flex flex-col justify-between" data-map="ruins" onclick="selectMap('ruins')">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-2xl">⚡</span>
+                                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">Bẫy & Dịch chuyển</span>
+                            </div>
+                            <h3 class="text-lg font-bold text-white">Di Tích Cổ Pha Công Nghệ</h3>
+                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">Mạch ánh sáng neon trên đá cổ. Có bẫy tia laze/gai bật tắt theo nhịp và các Cổng dịch chuyển ngắn để đổi góc bắn tức thời.</p>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-slate-800 text-[11px] text-amber-400">
+                            Bo biến đổi: Bầy quái dồn về tâm
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Character classes -->
+            <div class="bg-slate-900/70 border border-slate-700 rounded-xl p-4">
+                <h2 class="text-lg font-tech font-bold text-slate-200 mb-2">🧬 CHỌN LỚP NHÂN VẬT</h2>
+                <p class="text-xs text-slate-400 mb-3">Đổi lớp trước trận để thay đổi cách sinh tồn. Có thể chọn lại bất cứ lúc nào ở sảnh.</p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <button class="class-card text-left rounded-xl border-2 border-amber-400 bg-amber-500/10 p-3 transition" data-class="assault" onclick="selectClass('assault')">
+                        <div class="text-2xl">🪖</div><div class="font-bold text-white">Đột Kích</div><div class="text-[11px] text-slate-400 mt-1">+10% sát thương vũ khí. Phù hợp lối chơi áp đảo.</div>
+                    </button>
+                    <button class="class-card text-left rounded-xl border-2 border-slate-700 bg-slate-950/70 p-3 transition" data-class="medic" onclick="selectClass('medic')">
+                        <div class="text-2xl">🩺</div><div class="font-bold text-white">Quân Y</div><div class="text-[11px] text-slate-400 mt-1">Bắt đầu với thêm 1 thuốc; tự hồi 4 máu mỗi 10 giây.</div>
+                    </button>
+                    <button class="class-card text-left rounded-xl border-2 border-slate-700 bg-slate-950/70 p-3 transition" data-class="engineer" onclick="selectClass('engineer')">
+                        <div class="text-2xl">🛠️</div><div class="font-bold text-white">Kỹ Sư</div><div class="text-[11px] text-slate-400 mt-1">+15 Scrap khi vào trận; ụ súng gây thêm 35% sát thương.</div>
+                    </button>
+                </div>
+                <div id="classSelectionNote" class="text-[11px] text-cyan-300 mt-2">Đang chọn: Đột Kích</div>
+            </div>
+
+            <!-- Permanent Upgrades -->
+            <div>
+                <h2 class="text-lg font-tech font-bold text-slate-200 mb-3 flex items-center gap-2">
+                    <span class="w-2 h-5 bg-amber-400 rounded-full"></span> NÂNG CẤP VĨNH VIỄN (KHO TIỀN)
+                </h2>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="upgradesContainer">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+
+            <!-- Progression, achievements and extra systems -->
+            <details class="bg-slate-900/70 border border-slate-700 rounded-xl p-4" open>
+                <summary class="cursor-pointer font-tech font-bold text-amber-300">🏆 TIẾN TRÌNH TÀI KHOẢN • THÀNH TỰU • HỆ THỐNG MỚI</summary>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+                    <div class="bg-slate-950/80 rounded-lg p-3"><div class="text-xs text-slate-400">CẤP TÀI KHOẢN</div><div id="accountLevelLabel" class="text-2xl font-bold text-cyan-300">1</div><div id="accountXPLabel" class="text-[11px] text-slate-400">0 XP</div></div>
+                    <div class="bg-slate-950/80 rounded-lg p-3"><div class="text-xs text-slate-400">TỔNG HẠ GỤC</div><div id="totalKillsLabel" class="text-2xl font-bold text-rose-300">0</div></div>
+                    <div class="bg-slate-950/80 rounded-lg p-3"><div class="text-xs text-slate-400">TỔNG CHIẾN LỢI PHẨM</div><div id="totalLootLabel" class="text-2xl font-bold text-emerald-300">0</div></div>
+                    <div class="bg-slate-950/80 rounded-lg p-3"><div class="text-xs text-slate-400">SỐ TRẬN ĐÃ CHƠI</div><div id="totalRunsLabel" class="text-2xl font-bold text-purple-300">0</div></div>
+                </div>
+                <div id="achievementList" class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-3"></div>
+                <p class="text-[11px] text-slate-500 mt-3">Hệ thống: XP & cấp tài khoản, perk lên cấp, 8 nâng cấp vĩnh viễn, 3 lớp nhân vật, 6 vai trò địch, Boss 2 giai đoạn, ụ súng tự động, EMP, combo hạ gục, pin EMP, dữ liệu mật, tiếp tế, sự kiện Double XP và 12 thành tựu.</p>
+            </details>
+
+
+            <!-- MULTIPLAYER LOBBY -->
+            <section class="rounded-2xl border border-emerald-400/30 bg-slate-900/80 p-4 md:p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <div class="text-xs tracking-widest text-emerald-300 font-bold">🌐 CO-OP ONLINE</div>
+                        <h2 class="text-xl font-tech font-bold text-white">Tổ đội 4 người</h2>
+                    </div>
+                    <span id="mpStatusBadge" class="text-xs rounded-full px-3 py-1 bg-slate-800 text-slate-300">Chưa kết nối</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1" for="mpServerUrl">Địa chỉ máy chủ cloud</label>
+                        <input id="mpServerUrl" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" placeholder="Để trống nếu đang mở từ server game">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1" for="mpPlayerName">Tên người chơi</label>
+                        <input id="mpPlayerName" maxlength="20" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" placeholder="Ví dụ: Ranger_01" value="Survivor">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1" for="mpClanTag">Tên Clan (tùy chọn)</label>
+                        <input id="mpClanTag" maxlength="20" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" placeholder="Ví dụ: PHOENIX">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1" for="mpRoomCode">Mã phòng để tham gia</label>
+                        <input id="mpRoomCode" maxlength="8" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm uppercase text-white" placeholder="VD: A7K9Q2">
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2 mt-3">
+                    <button onclick="mpConnectAndCreate()" class="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-sm font-bold text-white">Tạo phòng</button>
+                    <button onclick="mpConnectAndJoin()" class="rounded-lg bg-sky-600 hover:bg-sky-500 px-4 py-2 text-sm font-bold text-white">Vào phòng</button>
+                    <button onclick="mpDisconnect()" class="rounded-lg bg-slate-700 hover:bg-slate-600 px-4 py-2 text-sm font-bold text-white">Ngắt kết nối</button>
+                    <button onclick="mpCopyRoomCode()" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-bold text-white">Sao chép mã phòng</button>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="text-slate-300">Phòng: <strong id="mpRoomLabel" class="text-amber-300">Chưa có</strong> · Chủ phòng: <strong id="mpHostLabel">—</strong></div>
+                    <div id="mpLobbyPlayers" class="text-emerald-300">0/4 người</div>
+                </div>
+                <p id="mpLobbyMessage" class="text-xs text-slate-400 mt-2">Chế độ solo vẫn hoạt động bình thường. Multiplayer cần chạy game qua máy chủ Node.js hoặc địa chỉ cloud.</p>
+            </section>
+
+            <!-- Start Button & Controls Summary -->
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4 pt-3 border-t border-slate-700/60">
+                <div class="text-xs text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">WASD</kbd> Di chuyển</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">Chuột</kbd> Ngắm/Bắn</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">1/2/3</kbd> Đổi súng</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">E</kbd> Lá chắn năng lượng</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">R</kbd> Nạp</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">F</kbd> Tương tác</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">H</kbd> Hồi máu</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">Space</kbd> Xung đẩy</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">G</kbd> EMP (tiêu pin)</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">T</kbd> Dựng ụ súng (18 Scrap)</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-200">Q</kbd> Vứt đồ</span>
+                </div>
+                <button onclick="startGame()" class="btn-glow w-full md:w-auto px-10 py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 font-tech font-bold text-lg tracking-wider text-white">
+                    VÀO TRẬN NGAY
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hudOverlay" class="fixed inset-0 z-20 pointer-events-none hidden p-3 md:p-4 flex flex-col justify-between">
+        <!-- Top Bar -->
+        <div class="flex justify-between items-start gap-2 flex-wrap">
+            <!-- Wave & Zone Info -->
+            <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-3 md:gap-4">
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase tracking-wider">Đợt / Vòng bo</div>
+                    <div class="font-tech font-bold text-base text-white flex items-center gap-2">
+                        <span id="hudWave">ĐỢT 1</span>
+                        <span id="hudZoneTimer" class="text-amber-400 text-sm">00:45</span>
+                    </div>
+                </div>
+                <div class="h-7 w-px bg-slate-700"></div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase tracking-wider">Biến đổi môi trường</div>
+                    <div id="hudZoneEffect" class="font-semibold text-xs text-cyan-300">Khói độc</div>
+                </div>
+                <div class="h-7 w-px bg-slate-700"></div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase tracking-wider">Kẻ địch</div>
+                    <div id="hudEnemiesLeft" class="font-tech font-bold text-base text-rose-400">0</div>
+                </div>
+                <div id="hudEndlessBox" class="hidden items-center gap-3">
+                    <div class="h-7 w-px bg-slate-700"></div>
+                    <div>
+                        <div class="text-[10px] text-purple-300 uppercase tracking-wider">Điểm Endless</div>
+                        <div id="hudEndlessScore" class="font-tech font-bold text-base text-purple-300">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contract / Mini-mission Box -->
+            <div class="glass-panel rounded-xl px-3.5 py-2 max-w-[240px]">
+                <div class="text-[10px] text-amber-300 uppercase font-bold tracking-wider">📜 Hợp đồng nhỏ</div>
+                <div id="hudAccountLevel" class="text-[10px] text-cyan-300">LV 1</div><div id="hudBattleEvent" class="text-[10px] text-amber-300">📦 Tiếp tế</div><div id="hudContractText" class="text-xs text-slate-200 font-semibold truncate">Hạ 5 kẻ địch (+60 Tiền)</div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+                    <div id="hudContractBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Right: Money, Kills, Mobile Toggle, Audio Toggle -->
+            <div class="flex items-start gap-2">
+                <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-4">
+                    <div class="text-right">
+                        <div class="text-[10px] text-slate-400 uppercase">Hạ gục</div>
+                        <div id="hudKills" class="font-tech font-bold text-base text-white">0</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] text-slate-400 uppercase">Chiến lợi phẩm</div>
+                        <div id="hudMatchMoney" class="font-tech font-bold text-base text-amber-400">0</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] text-slate-400 uppercase">Chuỗi hạ gục</div>
+                        <div id="hudCombo" class="font-tech font-bold text-base text-fuchsia-300">x0</div>
+                    </div>
+                </div>
+                <button onclick="toggleMobileMode()" id="hudMobileBtn" class="pointer-events-auto glass-panel rounded-xl p-2.5 text-xs font-bold text-slate-200 hover:text-sky-400 transition" title="Bật/Tắt chế độ Điện thoại">
+                    📱
+                </button>
+                <button onclick="toggleMute()" id="muteBtn" class="pointer-events-auto glass-panel rounded-xl p-2.5 text-slate-200 hover:text-sky-400 transition" title="Bật/Tắt âm thanh">
+                    🔊
+                </button>
+                <button onclick="togglePause()" id="pauseBtn" class="pointer-events-auto glass-panel rounded-xl p-2.5 text-slate-200 hover:text-amber-300 transition" title="Tạm dừng (P / Esc)">
+                    ⏸️
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Touch Controls Layer -->
+        <div id="mobileControlsLayer" class="hidden fixed inset-0 z-20 pointer-events-none">
+            <!-- Left Virtual Joystick (Move) -->
+            <div id="moveJoystickZone" class="touch-pad pointer-events-auto fixed bottom-24 left-5 w-32 h-32 rounded-full bg-slate-900/55 border-2 border-sky-400/40 flex items-center justify-center backdrop-blur-sm">
+                <div id="moveJoystickKnob" class="w-12 h-12 rounded-full bg-sky-400/80 shadow-lg border border-white/50 transform translate-x-0 translate-y-0"></div>
+            </div>
+
+            <!-- Right Virtual Joystick (Aim & Fire) -->
+            <div id="aimJoystickZone" class="touch-pad pointer-events-auto fixed bottom-24 right-5 w-32 h-32 rounded-full bg-slate-900/55 border-2 border-rose-400/40 flex items-center justify-center backdrop-blur-sm">
+                <div id="aimJoystickKnob" class="w-12 h-12 rounded-full bg-rose-500/85 shadow-lg border border-white/50 transform translate-x-0 translate-y-0"></div>
+            </div>
+
+            <!-- Action Buttons Cluster (Right side above joystick) -->
+            <div class="fixed bottom-60 right-5 flex flex-col gap-2.5 pointer-events-auto">
+                <button onclick="switchWeapon()" class="touch-btn w-12 h-12 rounded-full glass-panel border border-amber-400/50 text-xs font-bold text-amber-300 flex items-center justify-center shadow-lg">
+                    🔫
+                </button>
+                <button onclick="activateShield()" class="touch-btn w-12 h-12 rounded-full glass-panel border border-cyan-400/50 text-xs font-bold text-cyan-300 flex items-center justify-center shadow-lg">
+                    🛡️
+                </button>
+                <button onclick="useEMP()" class="touch-btn w-12 h-12 rounded-full glass-panel border border-cyan-300/50 text-xs font-bold text-cyan-200 flex items-center justify-center shadow-lg" title="Xung EMP">
+                    ⚡
+                </button>
+                <button onclick="deployTurret()" class="touch-btn w-12 h-12 rounded-full glass-panel border border-teal-300/50 text-xs font-bold text-teal-200 flex items-center justify-center shadow-lg" title="Dựng ụ súng">
+                    🛠️
+                </button>
+                <button onclick="startReload()" class="touch-btn w-12 h-12 rounded-full glass-panel border border-sky-400/50 text-xs font-bold text-sky-300 flex items-center justify-center shadow-lg">
+                    R
+                </button>
+                <button onclick="triggerInteractTouch()" class="touch-btn w-12 h-12 rounded-full glass-panel border border-emerald-400/50 text-xs font-bold text-emerald-300 flex items-center justify-center shadow-lg">
+                    F
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Interaction / Safe House Prompt -->
+        <div class="flex flex-col items-center gap-2 mt-auto mb-4">
+            <!-- Safe House Quick Crafting Bar (visible only inside Safe House) -->
+            <div id="safeHouseMenu" class="hidden pointer-events-auto glass-panel rounded-2xl p-3 border border-amber-500/40 flex flex-col items-center gap-2">
+                <div class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <span>🔥</span> NHÀ AN TOÀN (Nghỉ ngắn • Chế đồ nhanh)
+                </div>
+                <div class="flex flex-wrap justify-center gap-2">
+                    <button onclick="craftItem('heal')" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-xs font-semibold transition">
+                        🍲 Nấu ăn (+45 Máu) • 10 Scrap
+                    </button>
+                    <button onclick="craftItem('ammo')" class="px-3 py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-xs font-semibold transition">
+                        📦 Chế Đạn (+25 viên) • 10 Scrap
+                    </button>
+                    <button onclick="craftItem('armor')" class="px-3 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 text-xs font-semibold transition">
+                        🛡️ Sửa Giáp (+40) • 12 Scrap
+                    </button>
+                    <button onclick="craftItem('barricade')" class="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-xs font-semibold transition">
+                        🪵 Gia cố Rào (+50%) • 15 Scrap
+                    </button>
+                </div>
+            </div>
+
+            <!-- Action Prompt -->
+            <div id="actionPrompt" class="hidden px-4 py-1.5 rounded-full bg-slate-900/90 border border-sky-400/60 text-sky-200 text-xs font-bold tracking-wide shadow-lg">
+                Nhấn [F] để tương tác
+            </div>
+        </div>
+
+        <!-- Bottom Bar: Vitals, Weight & Weapons -->
+        <div class="flex flex-col md:flex-row justify-between items-end gap-3">
+            <!-- Vitals & Weight -->
+            <div class="glass-panel rounded-2xl p-3 w-full md:w-80 flex flex-col gap-2">
+                <!-- Health -->
+                <div>
+                    <div class="flex justify-between text-[11px] font-semibold mb-0.5">
+                        <span class="text-rose-400">❤️ MÁU</span>
+                        <span id="hudHpText">100 / 100</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="hudHpBar" class="h-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-150" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <!-- Armor -->
+                <div>
+                    <div class="flex justify-between text-[11px] font-semibold mb-0.5">
+                        <span class="text-sky-400">🛡️ GIÁP</span>
+                        <span id="hudArmorText">50 / 100</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="hudArmorBar" class="h-full bg-gradient-to-r from-sky-600 to-cyan-400 transition-all duration-150" style="width: 50%;"></div>
+                    </div>
+                </div>
+                <!-- Weight Limit (Bullet-as-Currency core) -->
+                <div class="pt-1 border-t border-slate-700/60">
+                    <div class="flex justify-between text-[11px] font-semibold mb-0.5">
+                        <span class="text-amber-300">🎒 BALO (TRỌNG LƯỢNG)</span>
+                        <span id="hudWeightText">0 / 100 kg</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="hudWeightBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 30%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Inventory & Ammo -->
+            <div class="glass-panel rounded-2xl p-3 flex items-center gap-3 md:gap-4 flex-wrap">
+                <!-- Weapon Slot -->
+                <div class="text-center pointer-events-auto cursor-pointer" onclick="switchWeapon()" title="Đổi súng [1/2/3]">
+                    <div class="text-[10px] text-slate-400">VŨ KHÍ [1-3]</div>
+                    <div id="hudWeaponName" class="font-tech font-bold text-sm text-amber-300">Súng Trường</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <!-- Shield Skill -->
+                <div class="text-center pointer-events-auto cursor-pointer" onclick="activateShield()" title="Lá chắn năng lượng [E]">
+                    <div class="text-[10px] text-slate-400">LÁ CHẮN [E]</div>
+                    <div id="hudShieldStatus" class="font-tech font-bold text-xs text-cyan-300">SẴN SÀNG</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <!-- Ammo -->
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-400">ĐẠN [R]</div>
+                    <div class="font-tech font-bold text-xl leading-none">
+                        <span id="hudMag" class="text-white">24</span><span class="text-slate-500 text-sm">/</span><span id="hudReserveAmmo" class="text-amber-300 text-base">90</span>
+                    </div>
+                    <div id="hudReloading" class="text-[10px] text-sky-400 hidden">Đang nạp...</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <!-- Medkits -->
+                <div class="text-center pointer-events-auto cursor-pointer" onclick="useMedkit()" title="Dùng Thuốc [H]">
+                    <div class="text-[10px] text-slate-400">THUỐC [H]</div>
+                    <div id="hudMedkits" class="font-tech font-bold text-xl text-emerald-400">2</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <div class="text-center" title="Pin EMP dùng bằng phím G">
+                    <div class="text-[10px] text-slate-400">PIN EMP [G]</div>
+                    <div id="hudEmpCharges" class="font-tech font-bold text-xl text-cyan-300">1</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <div class="text-center" title="Triển khai ụ súng bằng phím T">
+                    <div class="text-[10px] text-slate-400">Ụ SÚNG [T]</div>
+                    <div id="hudTurretStatus" class="font-tech font-bold text-sm text-cyan-300">SẴN SÀNG</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <!-- Scrap -->
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-400">SCRAP</div>
+                    <div id="hudScrap" class="font-tech font-bold text-xl text-slate-200">15</div>
+                </div>
+                <div class="h-9 w-px bg-slate-700"></div>
+                <!-- Drop Button -->
+                <button onclick="dropHeavyItem()" class="pointer-events-auto px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-semibold text-slate-200 transition" title="Vứt bớt 20 viên đạn để giảm cân [Q]">
+                    Vứt đồ [Q]
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- END GAME / EXTRACTION OVERLAY -->
+    <div id="endOverlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+        <div class="glass-panel rounded-2xl p-6 md:p-8 max-w-md w-full text-center flex flex-col gap-4 border border-slate-700">
+            <div id="endIcon" class="text-6xl">🏆</div>
+            <h2 id="endTitle" class="text-3xl font-tech font-bold text-emerald-400">RÚT LUI THÀNH CÔNG!</h2>
+            <p id="endSubtitle" class="text-slate-300 text-sm">Bạn đã mang an toàn toàn bộ chiến lợi phẩm về căn cứ.</p>
+            <div class="grid grid-cols-2 gap-3 bg-slate-900/80 rounded-xl p-4 border border-slate-800">
+                <div>
+                    <div class="text-xs text-slate-400">Hạ gục</div>
+                    <div id="endKills" class="text-2xl font-tech font-bold text-white">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">Tiền mang về</div>
+                    <div id="endReward" class="text-2xl font-tech font-bold text-amber-400">+0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">Đợt đạt tới</div>
+                    <div id="endWave" class="text-xl font-tech font-bold text-sky-300">1</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-400">Điểm Endless</div>
+                    <div id="endScore" class="text-xl font-tech font-bold text-purple-300">0</div>
+                </div>
+            </div>
+            <div class="flex gap-3 mt-2">
+                <button onclick="returnToLobby()" class="flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-tech font-bold text-white transition">
+                    VỀ SẢNH
+                </button>
+                <button onclick="startGame()" class="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 font-tech font-bold text-white transition">
+                    CHƠI LẠI
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- MULTIPLAYER CHAT / PARTY PANEL -->
+    <aside id="mpHudPanel" class="hidden fixed right-3 top-3 z-[60] w-[min(92vw,350px)] pointer-events-auto">
+        <div class="rounded-xl border border-emerald-400/30 bg-slate-950/95 shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-3 py-2 border-b border-slate-800">
+                <div class="text-xs font-bold tracking-wider text-emerald-300">🌐 ĐỘI ONLINE <span id="mpHudCount" class="text-slate-400">0/4</span></div>
+                <button onclick="mpToggleChat()" class="text-slate-400 hover:text-white text-lg px-2" aria-label="Ẩn chat">×</button>
+            </div>
+            <div id="mpHudPlayers" class="px-3 py-2 flex flex-wrap gap-1 border-b border-slate-800 text-[11px] text-slate-300"></div>
+            <div class="px-3 pt-2 flex gap-2">
+                <select id="mpChatChannel" class="min-w-0 flex-1 rounded-md bg-slate-900 border border-slate-700 text-xs px-2 py-1.5 text-white" onchange="mpChannelChanged()">
+                    <option value="party">Party</option>
+                    <option value="world">World</option>
+                    <option value="clan">Clan</option>
+                    <option value="dm">Tin nhắn riêng</option>
+                </select>
+                <select id="mpDmTarget" class="hidden min-w-0 flex-1 rounded-md bg-slate-900 border border-slate-700 text-xs px-2 py-1.5 text-white" aria-label="Người nhận riêng">
+                    <option value="">Chọn người nhận</option>
+                </select>
+            </div>
+            <div id="mpChatMessages" class="h-44 overflow-y-auto px-3 py-2 space-y-2 text-xs" aria-live="polite">
+                <div class="text-slate-500">Chat sẽ xuất hiện khi bạn vào phòng online.</div>
+            </div>
+            <form class="flex gap-2 p-2 border-t border-slate-800" onsubmit="mpSendChat(event)">
+                <input id="mpChatInput" maxlength="240" autocomplete="off" class="min-w-0 flex-1 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white" placeholder="Nhập tin nhắn...">
+                <button class="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 text-xs font-bold text-white" type="submit">Gửi</button>
+            </form>
+            <div class="flex items-center justify-between px-3 pb-2">
+                <span id="mpConnectionHint" class="text-[10px] text-slate-500">Chưa kết nối</span>
+                <button onclick="mpSendPing()" class="text-[10px] text-cyan-300 hover:text-cyan-200">📍 Ping vị trí</button>
+            </div>
+        </div>
+    </aside>
+    <button id="mpChatToggle" onclick="mpToggleChat(true)" class="hidden fixed right-3 top-3 z-[59] pointer-events-auto rounded-full bg-emerald-700 hover:bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-lg">💬 Đội online</button>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="pauseOverlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass-panel rounded-2xl p-7 max-w-sm w-full text-center border border-sky-400/30">
+            <div class="text-5xl mb-3">⏸️</div>
+            <h2 class="text-3xl font-tech font-bold text-sky-300">TẠM DỪNG</h2>
+            <p class="text-sm text-slate-300 mt-2 mb-5">Trận đấu đang được tạm dừng. Nhấn tiếp tục để quay lại.</p>
+            <div class="flex gap-3">
+                <button onclick="resumeGame()" class="flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 font-tech font-bold text-white">TIẾP TỤC</button>
+                <button onclick="returnToLobbyFromPause()" class="flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-tech font-bold text-white">VỀ SẢNH</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. AUDIO SYNTHESIZER (WEB AUDIO API)
+        // ==========================================
+        const AudioSys = {
+            ctx: null,
+            muted: false,
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+            },
+            playTone(freq, type, duration, vol = 0.1, slideFreq = null) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideFreq) osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            },
+            shoot() { this.playTone(220, 'sawtooth', 0.09, 0.12, 60); },
+            enemyShoot() { this.playTone(150, 'square', 0.08, 0.06, 50); },
+            hit() { this.playTone(400, 'triangle', 0.05, 0.08, 120); },
+            kill() { this.playTone(300, 'sawtooth', 0.18, 0.12, 90); },
+            heal() { this.playTone(440, 'sine', 0.3, 0.1, 880); },
+            loot() { this.playTone(620, 'sine', 0.12, 0.09, 980); },
+            teleport() { this.playTone(300, 'sine', 0.35, 0.14, 1200); },
+            iceCrack() { this.playTone(800, 'square', 0.15, 0.1, 200); },
+            pulse() { this.playTone(140, 'sine', 0.4, 0.2, 40); },
+            shield() { this.playTone(540, 'triangle', 0.25, 0.12, 860); },
+            extract() { this.playTone(523, 'triangle', 0.5, 0.15, 1046); }
+        };
+
+        function toggleMute() {
+            AudioSys.muted = !AudioSys.muted;
+            document.getElementById('muteBtn').textContent = AudioSys.muted ? '🔇' : '🔊';
+        }
+
+        // ==========================================
+        // 2. META PROGRESSION, SETTINGS & LOCAL STORAGE
+        // ==========================================
+        const DEFAULT_META = {
+            money: 150,
+            wins: 0,
+            bestKills: 0,
+            bestEndlessWave: 0,
+            bestEndlessScore: 0,
+            accountXP: 0,
+            accountLevel: 1,
+            totalKills: 0,
+            totalLoot: 0,
+            totalRuns: 0,
+            totalBosses: 0,
+            bestCombo: 0,
+            missionsCompleted: 0,
+            achievements: {},
+            settings: {
+                playerClass: 'assault',
+                mobileManual: null, // null = auto detect, true/false = manual override
+                shake: true,
+                particles: true
+            },
+            upgrades: {
+                damage: 0,      // +12% sát thương / cấp
+                weight: 0,      // +15kg trọng lượng tối đa / cấp
+                reload: 0,      // -10% thời gian nạp đạn / cấp
+                maxHp: 0,       // +20 máu tối đa / cấp
+            speed: 0,       // +5% tốc độ / cấp
+            magnet: 0,      // hút loot xa hơn
+            scavenger: 0,   // tăng tiền nhặt được
+            armor: 0        // +15 giáp tối đa / cấp
+            }
+        };
+
+        function loadMetaSafely() {
+            try {
+                const raw = localStorage.getItem('chamTranVoTan_meta');
+                const parsed = raw ? JSON.parse(raw) : {};
+                const saved = parsed && typeof parsed === 'object' ? parsed : {};
+                return {
+                    ...JSON.parse(JSON.stringify(DEFAULT_META)),
+                    ...saved,
+                    settings: { ...DEFAULT_META.settings, ...(saved.settings || {}) },
+                    upgrades: { ...DEFAULT_META.upgrades, ...(saved.upgrades || {}) },
+                    achievements: saved.achievements && typeof saved.achievements === 'object' ? saved.achievements : {}
+                };
+            } catch (error) {
+                console.warn('Không thể đọc dữ liệu cũ, dùng dữ liệu mặc định:', error);
+                return JSON.parse(JSON.stringify(DEFAULT_META));
+            }
+        }
+        let mpHasLocalSave = (() => { try { return !!localStorage.getItem('chamTranVoTan_meta'); } catch { return false; } })();
+        let metaData = loadMetaSafely();
+        ['money', 'wins', 'bestKills', 'bestEndlessWave', 'bestEndlessScore', 'accountXP', 'accountLevel', 'totalKills', 'totalLoot', 'totalRuns', 'totalBosses', 'bestCombo', 'missionsCompleted'].forEach(key => {
+            if (!Number.isFinite(metaData[key])) metaData[key] = DEFAULT_META[key];
+        });
+        metaData.accountLevel = Math.max(1, Math.floor(metaData.accountLevel));
+        metaData.accountXP = Math.max(0, Math.floor(metaData.accountXP));
+
+        const PLAYER_CLASSES = {
+            assault: { name: 'Đột Kích', icon: '🪖', desc: '+10% sát thương vũ khí' },
+            medic: { name: 'Quân Y', icon: '🩺', desc: '+1 thuốc và tự hồi máu theo thời gian' },
+            engineer: { name: 'Kỹ Sư', icon: '🛠️', desc: '+15 Scrap và ụ súng mạnh hơn' }
+        };
+        let selectedClass = PLAYER_CLASSES[metaData.settings.playerClass] ? metaData.settings.playerClass : 'assault';
+        metaData.settings.playerClass = selectedClass;
+        function selectClass(classKey) {
+            if (!PLAYER_CLASSES[classKey]) return;
+            selectedClass = classKey;
+            metaData.settings.playerClass = classKey;
+            saveMeta();
+            document.querySelectorAll('.class-card').forEach(card => {
+                const active = card.dataset.class === classKey;
+                card.classList.toggle('border-amber-400', active);
+                card.classList.toggle('bg-amber-500/10', active);
+                card.classList.toggle('border-slate-700', !active);
+                card.classList.toggle('bg-slate-950/70', !active);
+            });
+            const note = document.getElementById('classSelectionNote');
+            if (note) note.textContent = `Đang chọn: ${PLAYER_CLASSES[classKey].name} — ${PLAYER_CLASSES[classKey].desc}`;
+            AudioSys.playTone(520, 'sine', 0.07, 0.06);
+        }
+
+        let gameMode = 'standard'; // 'standard' | 'endless'
+
+        function isMobileTouchActive() {
+            if (typeof metaData.settings.mobileManual === 'boolean') {
+                return metaData.settings.mobileManual;
+            }
+            return ('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.innerWidth <= 900;
+        }
+
+        function syncMobileUI() {
+            const active = isMobileTouchActive();
+            const label = metaData.settings.mobileManual === null
+                ? `📱 Tự động: ${active ? 'BẬT' : 'TẮT'}`
+                : `📱 Thủ công: ${active ? 'BẬT' : 'TẮT'}`;
+            const lobbyBtn = document.getElementById('mobileModeToggleBtn');
+            if (lobbyBtn) {
+                lobbyBtn.textContent = label;
+                lobbyBtn.classList.toggle('border-sky-400', active);
+                lobbyBtn.classList.toggle('text-sky-300', active);
+            }
+            const layer = document.getElementById('mobileControlsLayer');
+            if (layer) {
+                layer.classList.toggle('hidden', !(active && gameState === 'playing'));
+            }
+            const hudBtn = document.getElementById('hudMobileBtn');
+            if (hudBtn) hudBtn.textContent = active ? '📱 ON' : '📱 OFF';
+        }
+
+        function toggleMobileMode() {
+            const current = isMobileTouchActive();
+            metaData.settings.mobileManual = !current;
+            saveMeta();
+            syncMobileUI();
+        }
+
+        function toggleSetting(key) {
+            metaData.settings[key] = !metaData.settings[key];
+            saveMeta();
+            renderSettingsUI();
+        }
+
+        function renderSettingsUI() {
+            const shakeBtn = document.getElementById('shakeToggleBtn');
+            const partBtn = document.getElementById('particlesToggleBtn');
+            if (shakeBtn) shakeBtn.textContent = `📳 Rung: ${metaData.settings.shake ? 'BẬT' : 'TẮT'}`;
+            if (partBtn) partBtn.textContent = `✨ Hạt: ${metaData.settings.particles ? 'BẬT' : 'TẮT'}`;
+        }
+
+        function selectGameMode(mode) {
+            gameMode = mode;
+            const stdBtn = document.getElementById('modeStandardBtn');
+            const endBtn = document.getElementById('modeEndlessBtn');
+            if (mode === 'standard') {
+                stdBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-sky-600 text-white transition';
+                endBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+            } else {
+                endBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-purple-600 text-white transition';
+                stdBtn.className = 'flex-1 py-2 px-3 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+            }
+            AudioSys.playTone(520, 'sine', 0.05, 0.05);
+        }
+
+        function saveMeta() {
+            try {
+                localStorage.setItem('chamTranVoTan_meta', JSON.stringify(metaData));
+                mpHasLocalSave = true;
+            } catch (error) {
+                console.warn('Không thể lưu dữ liệu trên trình duyệt này:', error);
+            }
+            renderMetaUI();
+            if (typeof mpSaveCloudProfile === 'function') mpSaveCloudProfile();
+        }
+
+        const UPGRADE_DEFS = [
+            { key: 'damage', name: 'Hỏa lực', icon: '💥', baseCost: 100, desc: '+12% sát thương đạn' },
+            { key: 'weight', name: 'Balo lớn', icon: '🎒', baseCost: 80, desc: '+15kg sức chứa balo' },
+            { key: 'reload', name: 'Nạp nhanh', icon: '⚡', baseCost: 90, desc: '-10% thời gian nạp' },
+            { key: 'maxHp', name: 'Sinh lực', icon: '❤️', baseCost: 100, desc: '+20 máu tối đa' },
+            { key: 'speed', name: 'Phản xạ', icon: '👟', baseCost: 115, desc: '+5% tốc độ di chuyển' },
+            { key: 'magnet', name: 'Nam châm loot', icon: '🧲', baseCost: 105, desc: 'Hút vật phẩm từ xa hơn' },
+            { key: 'scavenger', name: 'Thương nhân', icon: '💰', baseCost: 130, desc: '+12% tiền thưởng mỗi cấp' },
+            { key: 'armor', name: 'Giáp gia cường', icon: '🛡️', baseCost: 110, desc: '+15 giáp tối đa mỗi cấp' }
+        ];
+
+        function renderMetaUI() {
+            document.getElementById('metaMoney').textContent = metaData.money;
+            document.getElementById('metaWins').textContent = metaData.wins;
+            document.getElementById('metaBestKills').textContent = metaData.bestKills;
+            document.getElementById('metaBestWave').textContent = metaData.bestEndlessWave;
+            document.getElementById('metaBestScore').textContent = metaData.bestEndlessScore;
+            renderSettingsUI();
+            syncMobileUI();
+            const xpNeed = xpForNextLevel(metaData.accountLevel);
+            const accountEls = {
+                level: document.getElementById('accountLevelLabel'), xp: document.getElementById('accountXPLabel'),
+                kills: document.getElementById('totalKillsLabel'), loot: document.getElementById('totalLootLabel'),
+                runs: document.getElementById('totalRunsLabel')
+            };
+            if (accountEls.level) accountEls.level.textContent = metaData.accountLevel;
+            if (accountEls.xp) accountEls.xp.textContent = `${metaData.accountXP} / ${xpNeed} XP`;
+            if (accountEls.kills) accountEls.kills.textContent = metaData.totalKills;
+            if (accountEls.loot) accountEls.loot.textContent = metaData.totalLoot;
+            if (accountEls.runs) accountEls.runs.textContent = metaData.totalRuns;
+            const achievementEl = document.getElementById('achievementList');
+            if (achievementEl) achievementEl.innerHTML = ACHIEVEMENTS.map(a => {
+                const done = !!metaData.achievements[a.id];
+                return `<div class="rounded-lg border ${done ? 'border-amber-500/50 bg-amber-500/10' : 'border-slate-700 bg-slate-950/70'} p-2 text-xs"><div class="font-bold ${done ? 'text-amber-300' : 'text-slate-200'}">${done ? '🏅' : '🔒'} ${a.name}</div><div class="text-slate-400">${a.desc}</div><div class="text-[10px] text-amber-400">${done ? 'ĐÃ NHẬN' : `Thưởng ${a.reward} xu`}</div></div>`;
+            }).join('');
+
+            const container = document.getElementById('upgradesContainer');
+            container.innerHTML = '';
+            UPGRADE_DEFS.forEach(u => {
+                const lvl = metaData.upgrades[u.key] || 0;
+                const cost = u.baseCost + lvl * 80;
+                const canBuy = metaData.money >= cost && lvl < 5;
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900/90 border border-slate-700 rounded-xl p-3 flex flex-col justify-between';
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-lg">${u.icon}</span>
+                            <span class="text-xs font-bold text-amber-400">Cấp ${lvl}/5</span>
+                        </div>
+                        <div class="font-bold text-sm text-white">${u.name}</div>
+                        <div class="text-[11px] text-slate-400 mb-2">${u.desc}</div>
+                    </div>
+                    <button ${canBuy ? '' : 'disabled'} onclick="buyUpgrade('${u.key}')"
+                        class="w-full py-1.5 rounded-lg text-xs font-bold transition ${lvl >= 5 ? 'bg-slate-800 text-emerald-400' : canBuy ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                        ${lvl >= 5 ? 'TỐI ĐA' : `Nâng cấp (${cost})`}
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function buyUpgrade(key) {
+            const def = UPGRADE_DEFS.find(u => u.key === key);
+            if (!def) return;
+            const lvl = metaData.upgrades[key] || 0;
+            const cost = def.baseCost + lvl * 80;
+            if (lvl < 5 && metaData.money >= cost) {
+                metaData.money -= cost;
+                metaData.upgrades[key] = lvl + 1;
+                AudioSys.loot();
+                saveMeta();
+            }
+        }
+
+        let selectedMap = 'flooded';
+        function selectMap(mapId) {
+            selectedMap = mapId;
+            document.querySelectorAll('.map-card').forEach(el => {
+                el.classList.toggle('selected', el.dataset.map === mapId);
+            });
+            AudioSys.playTone(480, 'sine', 0.05, 0.05);
+        }
+
+        // ==========================================
+        // 3. GAME CONSTANTS & STATE
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const WORLD_SIZE = 2400;
+
+        const WEAPONS = {
+            rifle: { key: 'rifle', name: 'Súng Trường', fireRate: 0.14, speed: 840, dmg: 26, mag: 24, pellets: 1, spread: 0.03, color: '#fde047' },
+            shotgun: { key: 'shotgun', name: 'Shotgun Cận Chiến', fireRate: 0.52, speed: 700, dmg: 17, mag: 8, pellets: 5, spread: 0.22, color: '#fb923c' },
+            sniper: { key: 'sniper', name: 'Tỉa Xuyên Giáp', fireRate: 0.65, speed: 1250, dmg: 78, mag: 6, pellets: 1, spread: 0.005, color: '#38bdf8' }
+        };
+        const WEAPON_ORDER = ['rifle', 'shotgun', 'sniper'];
+
+        let gameState = 'lobby'; // lobby, playing, ended
+        let lastTime = 0;
+        let fpsSmooth = 60;
+        let matchTime = 0;
+        let kills = 0;
+        let matchMoney = 0;
+        let endlessScore = 0;
+        let wave = 1;
+        let zoneRadius = 1500;
+        let zoneTargetRadius = 1500;
+        let zoneTimer = 45;
+        let zonePhase = 0;
+        let tideLevel = 0; // Flooded map
+
+        // Mini-contract state
+        let currentContract = { desc: 'Hạ 5 kẻ địch (+60 Tiền)', target: 5, progress: 0, rewardMoney: 60, type: 'kill' };
+        let contractTimer = 0;
+
+        let supplyDropTimer = 58;
+        let battleEventTimer = 42;
+        let battleEvent = null;
+        let battleEventLeft = 0;
+        const ACHIEVEMENTS = [
+            { id: 'first_blood', name: 'Phát súng đầu tiên', desc: 'Hạ gục kẻ địch đầu tiên.', reward: 50, test: m => m.totalKills >= 1 },
+            { id: 'hunter_25', name: 'Thợ săn', desc: 'Hạ gục tổng cộng 25 kẻ địch.', reward: 100, test: m => m.totalKills >= 25 },
+            { id: 'hunter_100', name: 'Cơn ác mộng', desc: 'Hạ gục tổng cộng 100 kẻ địch.', reward: 250, test: m => m.totalKills >= 100 },
+            { id: 'loot_20', name: 'Tay nhặt đồ', desc: 'Thu thập 20 vật phẩm.', reward: 100, test: m => m.totalLoot >= 20 },
+            { id: 'runs_10', name: 'Cựu binh', desc: 'Hoàn thành 10 trận.', reward: 150, test: m => m.totalRuns >= 10 },
+            { id: 'wins_5', name: 'Bất khả chiến bại', desc: 'Rút lui hoặc chiến thắng 5 lần.', reward: 250, test: m => m.wins >= 5 },
+            { id: 'level_5', name: 'Kỳ cựu', desc: 'Đạt cấp tài khoản 5.', reward: 200, test: m => m.accountLevel >= 5 },
+            { id: 'wave_10', name: 'Không biết dừng', desc: 'Đạt wave 10 trong Endless.', reward: 300, test: m => m.bestEndlessWave >= 10 },
+            { id: 'boss_5', name: 'Kẻ săn đầu lĩnh', desc: 'Hạ gục 5 Boss.', reward: 350, test: m => m.totalBosses >= 5 },
+            { id: 'combo_10', name: 'Liên hoàn', desc: 'Đạt chuỗi 10 hạ gục trong một trận.', reward: 250, test: m => m.bestCombo >= 10 },
+            { id: 'runs_25', name: 'Chiến binh dày dạn', desc: 'Chơi tổng cộng 25 trận.', reward: 300, test: m => m.totalRuns >= 25 },
+            { id: 'missions_10', name: 'Người thực thi', desc: 'Hoàn thành 10 hợp đồng.', reward: 250, test: m => m.missionsCompleted >= 10 }
+        ];
+        function xpForNextLevel(level) { return 100 + Math.max(0, level - 1) * 45; }
+        function checkAchievements() {
+            let changed = false;
+            ACHIEVEMENTS.forEach(a => {
+                if (!metaData.achievements[a.id] && a.test(metaData)) {
+                    metaData.achievements[a.id] = true;
+                    metaData.money += a.reward;
+                    changed = true;
+                    if (player) addText(player.x, player.y - 95, `🏅 ${a.name} +${a.reward} xu`, '#fbbf24');
+                }
+            });
+            if (changed) { saveMeta(); }
+        }
+        function awardAccountXP(amount) {
+            if (battleEvent === 'double_xp') amount *= 2;
+            metaData.accountXP += Math.max(0, Math.floor(amount));
+            let leveled = false;
+            while (metaData.accountXP >= xpForNextLevel(metaData.accountLevel)) {
+                metaData.accountXP -= xpForNextLevel(metaData.accountLevel);
+                metaData.accountLevel++;
+                metaData.money += 50 + metaData.accountLevel * 12;
+                leveled = true;
+                if (player) {
+                    const perks = ['damage', 'speed', 'armor', 'magnet'];
+                    const perk = perks[(metaData.accountLevel - 2) % perks.length];
+                    player.runPerks[perk] = (player.runPerks[perk] || 0) + 1;
+                    if (perk === 'armor') { player.maxArmor += 8; player.armor = Math.min(player.maxArmor, player.armor + 20); }
+                    addText(player.x, player.y - 72, `⬆ CẤP ${metaData.accountLevel}! Perk ${perk.toUpperCase()} +1`, '#67e8f9');
+                }
+            }
+            if (leveled) saveMeta();
+            checkAchievements();
+        }
+        function spawnSupplyDrop() {
+            if (!player || gameState !== 'playing') return;
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 180 + Math.random() * 220;
+            const x = Math.max(80, Math.min(WORLD_SIZE - 80, player.x + Math.cos(angle) * dist));
+            const y = Math.max(80, Math.min(WORLD_SIZE - 80, player.y + Math.sin(angle) * dist));
+            spawnLoot(x, y, 'ammo'); spawnLoot(x + 22, y, 'armor'); spawnLoot(x - 22, y, 'medkit'); spawnLoot(x, y + 24, 'money');
+            addText(x, y - 38, '📦 THẢ HÀNG TIẾP TẾ!', '#fbbf24');
+            spawnParticles(x, y, '#fbbf24', 22, 180);
+        }
+
+        // Touch joystick state
+        const touchJoy = {
+            moveId: null,
+            moveX: 0,
+            moveY: 0,
+            aimId: null,
+            aimX: 0,
+            aimY: 0,
+            aimActive: false,
+            interactHold: false
+        };
+
+        // Camera & Screen shake
+        const cam = { x: WORLD_SIZE / 2, y: WORLD_SIZE / 2, shake: 0 };
+
+        // Input
+        const keys = {};
+        const mouse = { x: 0, y: 0, down: false };
+
+        // Entities
+        let player = null;
+        let bullets = [];
+        let enemies = [];
+        let particles = [];
+        let lootItems = [];
+        let obstacles = [];
+        let safeHouses = [];
+        let portals = [];
+        let icePatches = [];
+        let traps = [];
+        let snowParticles = [];
+        let vault = null;
+        let beacon = null;
+        let floatingTexts = [];
+        let turrets = [];
+        let killCombo = 0;
+
+        let comboTimer = 0;
+
+        // ==========================================
+        // MULTIPLAYER CLIENT (Socket.IO)
+        // Host-authoritative snapshot replication plus validated remote fire relay.
+        // Legacy local progression remains per-client in this prototype.
+        // ==========================================
+        let mpSocket = null;
+        let mpRoom = null;
+        let mpIsHost = false;
+        let mpMyId = null;
+        let mpHostId = null;
+        let mpPlayers = new Map();
+        let mpLastSync = 0;
+        let mpLastSnapshot = 0;
+        let mpLastSnapshotSeq = 0;
+        let mpRemoteFireAt = 0;
+        let mpApplyingSnapshot = false;
+        let mpChatOpen = true;
+        let mpChatChannel = 'party';
+        const mpChatHistory = [];
+        const mpProfileKey = (() => {
+            try {
+                let key = localStorage.getItem('chamTranVoTan_profileKey');
+                if (!key || !/^[a-zA-Z0-9_-]{16,80}$/.test(key)) {
+                    key = (crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '') : ('p' + Math.random().toString(36).slice(2) + Date.now().toString(36));
+                    localStorage.setItem('chamTranVoTan_profileKey', key);
+                }
+                return key;
+            } catch { return 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36); }
+        })();
+        let mpAutoReconnect = true;
+        let mpCloudSaveAt = 0;
+
+        function mpGrantLootItem(it) {
+            if (!it || !player) return;
+            if (it.type === 'ammo') { player.reserveAmmo += it.amount; addText(it.x, it.y, `+${it.amount} Đạn`, '#fbbf24'); }
+            if (it.type === 'medkit') { player.medkits += it.amount; addText(it.x, it.y, `+1 Thuốc`, '#34d399'); }
+            if (it.type === 'armor') { player.armor = Math.min(player.maxArmor, player.armor + it.amount); addText(it.x, it.y, `+${it.amount} Giáp`, '#38bdf8'); }
+            if (it.type === 'scrap') { player.scrap += it.amount; addText(it.x, it.y, `+${it.amount} Scrap`, '#cbd5e1'); }
+            if (it.type === 'money') { const cash = Math.round(it.amount * (1 + (metaData.upgrades.scavenger || 0) * 0.12) * (battleEvent === 'supply_bonus' ? 1.5 : 1)); matchMoney += cash; endlessScore += cash; addText(it.x, it.y, `+${cash} Tiền`, '#f59e0b'); }
+            if (it.type === 'battery') { player.empCharges = Math.min(5, player.empCharges + 1); addText(it.x, it.y, '+1 PIN EMP', '#67e8f9'); }
+            if (it.type === 'intel') { const intelCash = 60 + wave * 8; matchMoney += intelCash; endlessScore += intelCash * 2; addText(it.x, it.y, `+${intelCash} DỮ LIỆU`, '#c4b5fd'); }
+            metaData.totalLoot++; awardAccountXP(8); checkAchievements(); advanceContract('loot'); AudioSys.loot();
+        }
+
+        function mpApplyWorldSnapshot(snap) {
+            if (!snap || !player || gameState !== 'playing') return;
+            mpApplyingSnapshot = true;
+            if (Array.isArray(snap.enemies)) enemies = snap.enemies;
+            if (Array.isArray(snap.bullets)) bullets = snap.bullets;
+            if (Array.isArray(snap.lootItems)) lootItems = snap.lootItems;
+            if (Array.isArray(snap.turrets)) turrets = snap.turrets;
+            if (Array.isArray(snap.obstacles)) obstacles = snap.obstacles;
+            if (Array.isArray(snap.safeHouses)) safeHouses = snap.safeHouses.map(h => ({ maxBarricade: 100, ...h }));
+            if (Array.isArray(snap.portals)) portals = snap.portals;
+            if (Array.isArray(snap.icePatches)) icePatches = snap.icePatches;
+            if (Array.isArray(snap.traps)) traps = snap.traps;
+            if (snap.vault) vault = snap.vault;
+            if (snap.beacon) beacon = snap.beacon;
+            if (Number.isFinite(snap.tideLevel)) tideLevel = snap.tideLevel;
+            if (Number.isFinite(snap.zoneTargetRadius)) zoneTargetRadius = snap.zoneTargetRadius;
+            if (typeof snap.battleEvent === 'string' || snap.battleEvent === null) battleEvent = snap.battleEvent;
+            if (Number.isFinite(snap.battleEventLeft)) battleEventLeft = snap.battleEventLeft;
+            if (Number.isFinite(snap.supplyDropTimer)) supplyDropTimer = snap.supplyDropTimer;
+            if (Number.isFinite(snap.battleEventTimer)) battleEventTimer = snap.battleEventTimer;
+            if (Number.isFinite(snap.wave)) wave = snap.wave;
+            if (Number.isFinite(snap.matchTime)) matchTime = snap.matchTime;
+            if (Number.isFinite(snap.zoneRadius)) zoneRadius = snap.zoneRadius;
+            if (Number.isFinite(snap.zoneTimer)) zoneTimer = snap.zoneTimer;
+            if (Number.isFinite(snap.zonePhase)) zonePhase = snap.zonePhase;
+            mpApplyingSnapshot = false;
+        }
+
+        function mpSaveCloudProfile(force = false) {
+            if (!mpSocket || !mpSocket.connected || !mpRoom || !metaData) return;
+            const now = Date.now();
+            if (!force && now - mpCloudSaveAt < 2500) return;
+            mpCloudSaveAt = now;
+            const payload = {};
+            ['money','wins','bestKills','bestEndlessWave','bestEndlessScore','accountXP','accountLevel','totalKills','totalLoot','totalRuns','totalBosses','bestCombo','missionsCompleted'].forEach(k => payload[k] = metaData[k]);
+            payload.upgrades = metaData.upgrades;
+            payload.achievements = metaData.achievements;
+            mpSocket.emit('profile:save', payload);
+        }
+
+        function mpMergeCloudProfile(profile) {
+            if (!profile || typeof profile !== 'object') return;
+            if (mpHasLocalSave) {
+                mpSystemMessage('Đã tìm thấy hồ sơ trên máy này; giữ dữ liệu cục bộ để tránh ghi đè tiến trình mới.');
+                return;
+            }
+            ['money','wins','bestKills','bestEndlessWave','bestEndlessScore','accountXP','accountLevel','totalKills','totalLoot','totalRuns','totalBosses','bestCombo','missionsCompleted'].forEach(k => {
+                if (Number.isFinite(Number(profile[k]))) metaData[k] = Math.max(0, Number(profile[k]));
+            });
+            if (profile.upgrades && typeof profile.upgrades === 'object') {
+                Object.keys(metaData.upgrades).forEach(k => { if (Number.isFinite(Number(profile.upgrades[k]))) metaData.upgrades[k] = Math.max(0, Number(profile.upgrades[k])); });
+            }
+            if (profile.achievements && typeof profile.achievements === 'object') {
+                Object.keys(profile.achievements).forEach(k => { metaData.achievements[k] = !!profile.achievements[k]; });
+            }
+            saveMeta();
+            mpSystemMessage('Đã khôi phục hồ sơ tiến trình từ máy chủ.');
+        }
+
+        function mpSetStatus(text, good = false) {
+            const badge = document.getElementById('mpStatusBadge');
+            const hint = document.getElementById('mpConnectionHint');
+            if (badge) {
+                badge.textContent = text;
+                badge.className = 'text-xs rounded-full px-3 py-1 ' + (good ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300');
+            }
+            if (hint) hint.textContent = text;
+        }
+
+        function mpSystemMessage(text) {
+            mpAppendChat({ system: true, text, channel: 'system', at: Date.now() });
+        }
+
+        function mpAppendChat(message) {
+            mpChatHistory.push(message);
+            if (mpChatHistory.length > 80) mpChatHistory.shift();
+            const box = document.getElementById('mpChatMessages');
+            if (!box) return;
+            const row = document.createElement('div');
+            row.className = message.system ? 'text-amber-300' : 'text-slate-200';
+            const meta = document.createElement('div');
+            meta.className = 'text-[10px] text-slate-500 mb-0.5';
+            const date = new Date(message.at || Date.now());
+            meta.textContent = message.system ? 'HỆ THỐNG' : `[${String(message.channel || 'party').toUpperCase()}] ${message.name || 'Người chơi'} · ${date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`;
+            const body = document.createElement('div');
+            body.className = 'break-words whitespace-pre-wrap';
+            body.textContent = message.text || '';
+            row.append(meta, body);
+            box.appendChild(row);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function mpRenderPlayers() {
+            const list = [...mpPlayers.values()];
+            const label = document.getElementById('mpLobbyPlayers');
+            const roomLabel = document.getElementById('mpRoomLabel');
+            const hostLabel = document.getElementById('mpHostLabel');
+            const hudCount = document.getElementById('mpHudCount');
+            const hudPlayers = document.getElementById('mpHudPlayers');
+            const dmSelect = document.getElementById('mpDmTarget');
+            if (label) label.textContent = `${list.length}/4 người`;
+            if (hudCount) hudCount.textContent = `${list.length}/4`;
+            if (roomLabel) roomLabel.textContent = mpRoom || 'Chưa có';
+            const host = list.find(p => p.id === (mpRoom && mpSocket && mpSocket.id ? mpHostId : null));
+            if (hostLabel) hostLabel.textContent = host ? host.name : (mpIsHost ? 'Bạn' : '—');
+            if (hudPlayers) {
+                hudPlayers.replaceChildren();
+                list.forEach(p => {
+                    const chip = document.createElement('span');
+                    chip.className = 'rounded bg-slate-800 px-2 py-1';
+                    chip.textContent = `${p.name}${p.id === mpMyId ? ' (Bạn)' : ''}${p.isHost ? ' ★' : ''}`;
+                    hudPlayers.appendChild(chip);
+                });
+            }
+            if (dmSelect) {
+                const old = dmSelect.value;
+                dmSelect.replaceChildren();
+                const first = document.createElement('option');
+                first.value = '';
+                first.textContent = 'Chọn người nhận';
+                dmSelect.appendChild(first);
+                list.filter(p => p.id !== mpMyId).forEach(p => {
+                    const option = document.createElement('option');
+                    option.value = p.id;
+                    option.textContent = p.name;
+                    dmSelect.appendChild(option);
+                });
+                if ([...dmSelect.options].some(o => o.value === old)) dmSelect.value = old;
+            }
+        }
+
+        function mpConnect() {
+            mpAutoReconnect = true;
+            if (mpSocket && mpSocket.connected) return Promise.resolve(true);
+            if (typeof io !== 'function') {
+                mpSetStatus('Thiếu Socket.IO');
+                mpSystemMessage('Không tải được thư viện Socket.IO. Hãy kiểm tra kết nối mạng rồi tải lại game.');
+                return Promise.resolve(false);
+            }
+            const url = (document.getElementById('mpServerUrl')?.value || '').trim() || window.location.origin;
+            if (location.protocol === 'file:') {
+                mpSetStatus('Cần chạy qua máy chủ');
+                mpSystemMessage('Không mở file HTML trực tiếp để chơi online. Hãy chạy npm start hoặc dùng địa chỉ cloud.');
+                return Promise.resolve(false);
+            }
+            return new Promise(resolve => {
+                const socket = io(url, { transports: ['websocket', 'polling'], reconnection: true, timeout: 8000 });
+                mpSocket = socket;
+                let settled = false;
+                const finish = value => { if (!settled) { settled = true; resolve(value); } };
+                socket.on('connect', () => {
+                    mpMyId = socket.id;
+                    mpSetStatus('Đã kết nối máy chủ', true);
+                    if (mpRoom && mpAutoReconnect) {
+                        const name = (document.getElementById('mpPlayerName')?.value || 'Survivor').trim().slice(0,20);
+                        const clanTag = (document.getElementById('mpClanTag')?.value || '').trim().slice(0,20);
+                        socket.emit('room:join', { roomCode: mpRoom, name, clanTag, profileKey: mpProfileKey }, result => {
+                            if (!result?.ok) mpSystemMessage('Không thể khôi phục phòng: ' + (result?.error || 'không rõ lỗi'));
+                        });
+                    }
+                    socket.emit('profile:init', mpProfileKey, init => {
+                        if (init?.ok) socket.emit('profile:load', result => { if (result?.ok && result.profile) mpMergeCloudProfile(result.profile); });
+                    });
+                    document.getElementById('mpChatToggle')?.classList.remove('hidden');
+                    document.getElementById('mpHudPanel')?.classList.remove('hidden');
+                    mpSystemMessage('Đã kết nối máy chủ online.');
+                    finish(true);
+                });
+                socket.on('connect_error', err => {
+                    mpSetStatus('Lỗi kết nối');
+                    mpSystemMessage(`Không thể kết nối: ${err.message || 'máy chủ không phản hồi'}`);
+                    finish(false);
+                });
+                socket.on('disconnect', reason => {
+                    mpSetStatus('Mất kết nối');
+                    document.getElementById('mpConnectionHint').textContent = `Mất kết nối: ${reason}`;
+                    mpIsHost = false; mpPlayers.clear();
+                    mpRenderPlayers();
+                    mpSystemMessage('Mất kết nối máy chủ. Đang thử kết nối lại và khôi phục phòng...');
+                });
+                socket.on('room:state', data => {
+                    mpRoom = data.roomCode;
+                    mpIsHost = !!data.isHost;
+                    mpHostId = data.hostId || null;
+                    mpMyId = data.selfId || socket.id;
+                    mpPlayers = new Map((data.players || []).map(p => [p.id, p]));
+                    mpRenderPlayers();
+                    mpSetStatus('Đang ở phòng ' + mpRoom, true);
+                    mpSystemMessage(`Đã vào phòng ${mpRoom}. ${mpIsHost ? 'Bạn là chủ phòng.' : 'Đang chờ chủ phòng bắt đầu.'}`);
+                    if (data.match?.active && gameState !== 'playing') {
+                        mpLastSnapshotSeq = 0;
+                        mpLastSnapshot = 0;
+                        if (data.match.map) selectedMap = data.match.map;
+                        if (data.match.mode) gameMode = data.match.mode;
+                        startGame(true);
+                        if (data.worldSnapshot) mpApplyWorldSnapshot(data.worldSnapshot);
+                        mpSystemMessage('Phòng đang có trận — đã tham gia thế giới hiện tại.');
+                    } else if (data.match?.active && data.worldSnapshot && gameState === 'playing') {
+                        mpApplyWorldSnapshot(data.worldSnapshot);
+                    }
+                    mpSaveCloudProfile(true);
+                });
+                socket.on('room:player-joined', p => {
+                    mpPlayers.set(p.id, p); mpRenderPlayers();
+                    mpSystemMessage(`${p.name} đã tham gia phòng.`);
+                });
+                socket.on('room:player-left', data => {
+                    mpPlayers.delete(data.id); mpRenderPlayers();
+                    mpSystemMessage(`${data.name || 'Một người chơi'} đã rời phòng.`);
+                });
+                socket.on('player:update', data => {
+                    if (!data) return;
+                    if (data.id === mpMyId) {
+                        if (player && Number.isFinite(data.hp)) player.hp = Math.max(0, data.hp);
+                        return;
+                    }
+                    const old = mpPlayers.get(data.id) || {};
+                    mpPlayers.set(data.id, { ...old, ...data });
+                });
+                socket.on('world:snapshot', snap => {
+                    if (!snap || !player || gameState !== 'playing' || mpIsHost || snap.seq <= mpLastSnapshotSeq) return;
+                    mpLastSnapshotSeq = snap.seq;
+                    mpApplyWorldSnapshot(snap);
+                });
+                socket.on('combat:remote-fire', shot => {
+                    if (!mpIsHost || !shot || shot.playerId === mpMyId || !player) return;
+                    const w = WEAPONS[shot.weapon] || WEAPONS.rifle;
+                    const dmgMult = 1 + (shot.classKey === 'assault' ? 0.10 : 0);
+                    const count = w.pellets;
+                    for (let i = 0; i < count; i++) {
+                        const a = shot.angle + (Math.random() - 0.5) * w.spread;
+                        bullets.push({ x: shot.x + Math.cos(a) * 20, y: shot.y + Math.sin(a) * 20,
+                            vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed,
+                            r: w.key === 'sniper' ? 5 : 4, fromPlayer: true,
+                            dmg: w.dmg * dmgMult, color: w.color, life: w.key === 'sniper' ? 1.5 : 1.2,
+                            remoteShooter: shot.playerId });
+                    }
+                });
+                socket.on('combat:remote-emp', request => {
+                    if (!mpIsHost || !request) return;
+                    enemies.forEach(en => {
+                        if (Math.hypot(en.x - request.x, en.y - request.y) <= 300) {
+                            en.hp -= en.type === 'boss' ? 22 : 38;
+                            en.stunTimer = Math.max(en.stunTimer || 0, en.type === 'boss' ? 0.8 : 2.4);
+                        }
+                    });
+                });
+                socket.on('combat:remote-turret', request => {
+                    if (!mpIsHost || !request) return;
+                    if (turrets.length >= 2) turrets.shift();
+                    turrets.push({ id: 'turret_remote_' + Math.random().toString(36).slice(2), x: request.x, y: request.y, r: 13, hp: 100, life: 24, fireTimer: 0.2, angle: 0, damageMult: request.classKey === 'engineer' ? 1.35 : 1 });
+                });
+                socket.on('loot:claim-check', request => {
+                    if (!mpIsHost || !request || !player) return;
+                    const remote = mpPlayers.get(request.playerId);
+                    const index = lootItems.findIndex(it => it.id === request.lootId);
+                    if (!remote || index < 0) return;
+                    const item = lootItems[index];
+                    if (Math.hypot(remote.x - item.x, remote.y - item.y) > 88) return;
+                    lootItems.splice(index, 1);
+                    mpSocket.emit('loot:claim-commit', { playerId: request.playerId, item });
+                });
+                socket.on('loot:claimed', result => {
+                    if (!result?.item) return;
+                    lootItems = lootItems.filter(it => it.id !== result.item.id);
+                    if (result.playerId === mpMyId) mpGrantLootItem(result.item);
+                });
+                socket.on('match:end', result => { mpSystemMessage('Chủ phòng đã kết thúc trận co-op.'); if (gameState === 'playing') endGame(!!result?.extracted, !!result?.victory); });
+                socket.on('chat:message', msg => mpAppendChat(msg));
+                socket.on('party:ping', ping => {
+                    mpAppendChat({ system: true, text: `📍 ${ping.name} đánh dấu vị trí (${Math.round(ping.x)}, ${Math.round(ping.y)})`, at: Date.now() });
+                    if (typeof addText === 'function' && player) addText(ping.x, ping.y - 28, `📍 ${ping.name}`, '#67e8f9');
+                });
+                socket.on('match:start', cfg => {
+                    if (gameState === 'playing') return;
+                    mpLastSnapshotSeq = 0;
+                    mpLastSnapshot = 0;
+                    if (cfg.map) selectedMap = cfg.map;
+                    if (cfg.mode) gameMode = cfg.mode;
+                    startGame(true);
+                    mpSystemMessage('Chủ phòng đã bắt đầu trận co-op.');
+                });
+                socket.on('server:notice', n => mpSystemMessage(n.text || 'Thông báo máy chủ.'));
+            });
+        }
+
+        async function mpConnectAndCreate() {
+            const ok = await mpConnect(); if (!ok) return;
+            const name = (document.getElementById('mpPlayerName').value || 'Survivor').trim().slice(0,20);
+            const clanTag = (document.getElementById('mpClanTag').value || '').trim().slice(0,20);
+            mpSocket.emit('room:create', { name, clanTag, profileKey: mpProfileKey }, result => {
+                if (!result || !result.ok) { mpSystemMessage(result?.error || 'Không thể tạo phòng.'); return; }
+                document.getElementById('mpRoomCode').value = result.roomCode;
+            });
+        }
+
+        async function mpConnectAndJoin() {
+            const ok = await mpConnect(); if (!ok) return;
+            const name = (document.getElementById('mpPlayerName').value || 'Survivor').trim().slice(0,20);
+            const clanTag = (document.getElementById('mpClanTag').value || '').trim().slice(0,20);
+            const roomCode = (document.getElementById('mpRoomCode').value || '').trim().toUpperCase();
+            if (!roomCode) { mpSystemMessage('Nhập mã phòng trước khi tham gia.'); return; }
+            mpSocket.emit('room:join', { roomCode, name, clanTag, profileKey: mpProfileKey }, result => {
+                if (!result || !result.ok) mpSystemMessage(result?.error || 'Không thể tham gia phòng.');
+            });
+        }
+
+        function mpDisconnect() {
+            mpAutoReconnect = false;
+            if (mpSocket) mpSocket.disconnect();
+            mpSocket = null; mpRoom = null; mpIsHost = false; mpMyId = null; mpPlayers.clear();
+            document.getElementById('mpHudPanel')?.classList.add('hidden');
+            document.getElementById('mpChatToggle')?.classList.add('hidden');
+            mpRenderPlayers(); mpSetStatus('Đã ngắt kết nối');
+        }
+
+        async function mpCopyRoomCode() {
+            if (!mpRoom) { mpSystemMessage('Bạn chưa ở trong phòng nào.'); return; }
+            try { await navigator.clipboard.writeText(mpRoom); mpSystemMessage('Đã sao chép mã phòng.'); }
+            catch { mpSystemMessage(`Mã phòng: ${mpRoom}`); }
+        }
+
+        function mpToggleChat(show = null) {
+            const panel = document.getElementById('mpHudPanel');
+            const toggle = document.getElementById('mpChatToggle');
+            mpChatOpen = show === null ? !mpChatOpen : !!show;
+            panel?.classList.toggle('hidden', !mpChatOpen);
+            toggle?.classList.toggle('hidden', mpChatOpen || !mpSocket);
+        }
+
+        function mpChannelChanged() {
+            mpChatChannel = document.getElementById('mpChatChannel').value;
+            document.getElementById('mpDmTarget').classList.toggle('hidden', mpChatChannel !== 'dm');
+        }
+
+        function mpSendChat(event) {
+            event?.preventDefault();
+            if (!mpSocket || !mpSocket.connected || !mpRoom) { mpSystemMessage('Hãy kết nối và vào phòng trước khi chat.'); return; }
+            const input = document.getElementById('mpChatInput');
+            const text = (input.value || '').trim();
+            if (!text) return;
+            const channel = document.getElementById('mpChatChannel').value;
+            const toId = document.getElementById('mpDmTarget').value;
+            if (channel === 'dm' && !toId) { mpSystemMessage('Chọn người nhận tin nhắn riêng.'); return; }
+            mpSocket.emit('chat:send', { channel, text, toId });
+            input.value = '';
+        }
+
+        function mpSendPing() {
+            if (!mpSocket || !mpRoom || !player) { mpSystemMessage('Vào trận trong phòng online để gửi ping.'); return; }
+            mpSocket.emit('party:ping', { x: player.x, y: player.y });
+        }
+
+        function mpSyncLocalPlayer(time) {
+            if (!mpSocket || !mpSocket.connected || !mpRoom || !player || gameState !== 'playing') return;
+            mpSaveCloudProfile();
+            if (time - mpLastSync >= 50) {
+                mpLastSync = time;
+                mpSocket.volatile.emit('player:update', {
+                x: player.x, y: player.y, angle: player.angle,
+                hp: player.hp, maxHp: player.maxHp,
+                classKey: player.classKey, weapon: player.weaponKey,
+                    name: (document.getElementById('mpPlayerName').value || 'Survivor').trim().slice(0,20)
+                });
+            }
+            // The host publishes the canonical combat/world snapshot at 10 Hz.
+            if (mpIsHost && time - mpLastSnapshot >= 100) {
+                mpLastSnapshot = time;
+                mpSocket.volatile.emit('world:snapshot', {
+                    enemies: enemies.slice(0, 500), bullets: bullets.slice(0, 500),
+                    lootItems: lootItems.slice(0, 500), turrets: turrets.slice(0, 100),
+                    obstacles, safeHouses, portals, icePatches, traps, vault, beacon, tideLevel, zoneTargetRadius,
+                    battleEvent, battleEventLeft, supplyDropTimer, battleEventTimer,
+                    wave, matchTime, zoneRadius, zoneTimer, zonePhase
+                });
+            }
+        }
+
+        function mpGetRemotePlayers() {
+            return [...mpPlayers.values()].filter(p => p.id !== mpMyId && Number.isFinite(p.x) && Number.isFinite(p.y));
+        }
+
+        // Item Weights (Bullet-as-Currency Core)
+        const WEIGHTS = {
+            ammo: 0.35,      // kg per bullet
+            medkit: 6,       // kg per medkit
+            armorPoint: 0.25,// kg per armor point
+            scrap: 0.5       // kg per scrap
+        };
+
+        // ==========================================
+        // 4. INITIALIZATION & MAP GENERATION
+        // ==========================================
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function generateWorld() {
+            obstacles = [];
+            safeHouses = [];
+            portals = [];
+            icePatches = [];
+            traps = [];
+            snowParticles = [];
+            lootItems = [];
+            bullets = [];
+            particles = [];
+            floatingTexts = [];
+
+            // Buildings and cover, leaving the central spawn area open.
+            for (let i = 0; i < 22; i++) {
+                const w = 90 + Math.random() * 110;
+                const h = 80 + Math.random() * 120;
+                const x = 70 + Math.random() * (WORLD_SIZE - w - 140);
+                const y = 70 + Math.random() * (WORLD_SIZE - h - 140);
+                if (Math.hypot(x + w / 2 - WORLD_SIZE / 2, y + h / 2 - WORLD_SIZE / 2) < 300) continue;
+                obstacles.push({ x, y, w, h });
+            }
+            [
+                { x: 520, y: 520 },
+                { x: 1880, y: 600 },
+                { x: 650, y: 1850 }
+            ].forEach(pos => safeHouses.push({ x: pos.x, y: pos.y, r: 105, barricadeHp: 100, maxBarricade: 100 }));
+
+            vault = { x: 1750, y: 1750, r: 28, opened: false, progress: 0 };
+            beacon = { x: 650, y: 700, r: 30, active: false, progress: 0, holdTime: 10 };
+
+            if (selectedMap === 'arctic') {
+                for (let i = 0; i < 9; i++) icePatches.push({
+                    x: 250 + Math.random() * (WORLD_SIZE - 500),
+                    y: 250 + Math.random() * (WORLD_SIZE - 500),
+                    r: 42 + Math.random() * 24, hp: 36, broken: false
+                });
+                for (let i = 0; i < 90; i++) snowParticles.push({
+                    x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+                    r: 1 + Math.random() * 2.5, vx: -12 - Math.random() * 18, vy: 25 + Math.random() * 45
+                });
+            }
+            if (selectedMap === 'ruins') {
+                portals = [
+                    { x: 480, y: 1780, r: 34, color: '#22d3ee', pair: 1 },
+                    { x: 1900, y: 520, r: 34, color: '#c084fc', pair: 0 }
+                ];
+                for (let i = 0; i < 7; i++) traps.push({
+                    x: 300 + Math.random() * (WORLD_SIZE - 600),
+                    y: 300 + Math.random() * (WORLD_SIZE - 600),
+                    r: 34 + Math.random() * 14, phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function createPlayer() {
+            const classKey = selectedClass;
+            const maxHp = 100 + (metaData.upgrades.maxHp || 0) * 20;
+            const maxWeight = 100 + (metaData.upgrades.weight || 0) * 15;
+            const maxArmor = 100 + (metaData.upgrades.armor || 0) * 15;
+            return {
+                x: WORLD_SIZE / 2,
+                y: WORLD_SIZE / 2,
+                r: 16,
+                angle: 0,
+                hp: maxHp,
+                maxHp: maxHp,
+                armor: Math.min(maxArmor, 60 + (metaData.upgrades.armor || 0) * 10),
+                maxArmor: maxArmor,
+                weaponKey: 'rifle',
+                mag: 24,
+                maxMag: 24,
+                reserveAmmo: 108,
+                medkits: classKey === 'medic' ? 3 : 2,
+                scrap: classKey === 'engineer' ? 35 : 20,
+                classKey,
+                classHealTimer: 10,
+                empCharges: 1,
+                empCooldown: 0,
+                turretCooldown: 0,
+                maxWeight: maxWeight,
+                speed: 235 * (1 + (metaData.upgrades.speed || 0) * 0.05),
+                pickupRadius: 20 + (metaData.upgrades.magnet || 0) * 16,
+                runPerks: { damage: 0, speed: 0, armor: 0, magnet: 0 },
+                fireCooldown: 0,
+                reloadTimer: 0,
+                dashCooldown: 0,
+                dashTimer: 0,
+                pulseCooldown: 0,
+                shieldTimer: 0,
+                shieldCooldown: 0,
+                teleportCooldown: 0,
+                inSafeHouse: false
+            };
+        }
+
+        function switchWeapon(targetKey = null) {
+            if (!player || gameState !== 'playing') return;
+            const idx = WEAPON_ORDER.indexOf(player.weaponKey);
+            const nextKey = targetKey && WEAPONS[targetKey] ? targetKey : WEAPON_ORDER[(idx + 1) % WEAPON_ORDER.length];
+            if (nextKey === player.weaponKey) return;
+            // Return current mag to reserve before switching
+            player.reserveAmmo += player.mag;
+            player.weaponKey = nextKey;
+            const wDef = WEAPONS[nextKey];
+            player.maxMag = wDef.mag;
+            const load = Math.min(wDef.mag, player.reserveAmmo);
+            player.mag = load;
+            player.reserveAmmo -= load;
+            player.reloadTimer = 0;
+            AudioSys.playTone(360, 'triangle', 0.08, 0.07, 520);
+            addText(player.x, player.y - 26, `🔫 ${wDef.name}`, '#fde047');
+        }
+
+        function activateShield() {
+            if (!player || gameState !== 'playing') return;
+            if (player.shieldCooldown <= 0 && player.shieldTimer <= 0) {
+                player.shieldTimer = 4.0;
+                player.shieldCooldown = 11.0;
+                AudioSys.shield();
+                addText(player.x, player.y - 28, '🛡️ LÁ CHẮN NĂNG LƯỢNG (4s)', '#38bdf8');
+            }
+        }
+
+        function assignNewContract() {
+            const pool = [
+                { desc: `Hạ ${4 + wave} kẻ địch (+${50 + wave * 15} Tiền)`, target: 4 + wave, progress: 0, rewardMoney: 50 + wave * 15, type: 'kill' },
+                { desc: 'Thu thập 3 vật phẩm chiến lợi phẩm (+45 Tiền)', target: 3, progress: 0, rewardMoney: 45, type: 'loot' },
+                { desc: 'Hạ 2 địch Tinh nhuệ / Boss (+85 Tiền)', target: 2, progress: 0, rewardMoney: 85, type: 'elite' },
+                { desc: 'Sinh tồn liên tục 35 giây (+90 Tiền)', target: 35, progress: 0, rewardMoney: 90, type: 'survive' }
+            ];
+            currentContract = pool[Math.floor(Math.random() * pool.length)];
+            contractTimer = 0;
+        }
+
+        function advanceContract(type) {
+            if (!currentContract) return;
+            const matches = currentContract.type
+                ? currentContract.type === type
+                : ((type === 'kill' && currentContract.desc.startsWith('Hạ') && !currentContract.desc.includes('Tinh nhuệ')) ||
+                   (type === 'elite' && currentContract.desc.includes('Tinh nhuệ')) ||
+                   (type === 'loot' && currentContract.desc.startsWith('Thu thập')));
+            if (matches) {
+                currentContract.progress++;
+                if (currentContract.progress >= currentContract.target) {
+                    matchMoney += currentContract.rewardMoney;
+                    endlessScore += currentContract.rewardMoney * 2;
+                    metaData.missionsCompleted = (metaData.missionsCompleted || 0) + 1;
+                    checkAchievements();
+                    saveMeta();
+                    AudioSys.extract();
+                    addText(player.x, player.y - 42, `📜 HOÀN THÀNH HỢP ĐỒNG +${currentContract.rewardMoney} TIỀN!`, '#fbbf24');
+                    assignNewContract();
+                }
+            }
+        }
+
+        function spawnLoot(x, y, type) {
+            const amounts = { ammo: 20, medkit: 1, armor: 25, scrap: 12, money: 35, battery: 1, intel: 1 };
+            lootItems.push({ id: 'loot_' + Math.random().toString(36).slice(2) + Date.now().toString(36), x, y, type, amount: amounts[type] || 1, r: 12, bob: Math.random() * Math.PI * 2 });
+        }
+
+        function spawnEnemy(count = 1, fromEdge = false) {
+            for (let i = 0; i < count; i++) {
+                let x, y;
+                const ang = Math.random() * Math.PI * 2;
+                const dist = fromEdge ? zoneRadius + 40 : 360 + Math.random() * 420;
+                x = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE / 2 + Math.cos(ang) * dist));
+                y = Math.max(80, Math.min(WORLD_SIZE - 80, WORLD_SIZE / 2 + Math.sin(ang) * dist));
+
+                const isBoss = (gameMode === 'endless' && wave % 3 === 0 && i === 0) || (gameMode === 'standard' && wave >= 4 && i === 0);
+                const isHeavy = !isBoss && Math.random() < Math.min(0.5, 0.18 + wave * 0.035);
+                const roll = Math.random();
+                let type = isBoss ? 'boss' : isHeavy ? 'heavy' : roll < 0.16 ? 'scout' : roll < 0.29 ? 'sniper' : roll < 0.40 ? 'medic' : 'raider';
+                const scaleMult = gameMode === 'endless' ? 1 + (wave - 1) * 0.16 : 1;
+                const stats = {
+                    boss:   { r: 29, hp: 280, speed: 82 },
+                    heavy:  { r: 20, hp: 118, speed: 78 },
+                    scout:  { r: 11, hp: 34, speed: 205 },
+                    sniper: { r: 13, hp: 62, speed: 76 },
+                    medic:  { r: 14, hp: 72, speed: 98 },
+                    raider: { r: 14, hp: 48, speed: 130 + wave * 5 }
+                }[type];
+                const hp = (stats.hp + wave * (type === 'boss' ? 17 : 8)) * scaleMult;
+                enemies.push({
+                    id: 'enemy_' + Math.random().toString(36).slice(2) + Date.now().toString(36),
+                    x, y, r: stats.r, hp, maxHp: hp,
+                    speed: stats.speed * (gameMode === 'endless' ? Math.min(1.55, 1 + wave * 0.025) : 1),
+                    type, shootTimer: 0.8 + Math.random() * 1.5,
+                    supportTimer: 2 + Math.random() * 2,
+                    stunTimer: 0, hitFlash: 0
+                });
+            }
+        }
+
+        function addText(x, y, text, color = '#fff') {
+            floatingTexts.push({ x, y, text, color, life: 1.0, vy: -40 });
+        }
+
+        function spawnParticles(x, y, color, count = 8, speed = 160) {
+            if (!metaData.settings.particles) return;
+            // Auto performance guard on low FPS or mobile
+            const perfFactor = fpsSmooth < 42 ? 0.35 : (isMobileTouchActive() ? 0.6 : 1);
+            const finalCount = Math.max(1, Math.round(count * perfFactor));
+            for (let i = 0; i < finalCount; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const s = 40 + Math.random() * speed;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * s,
+                    vy: Math.sin(a) * s,
+                    r: 2 + Math.random() * 3,
+                    color,
+                    life: 0.4 + Math.random() * 0.3
+                });
+            }
+        }
+
+        function deployTurret() {
+            if (!player || gameState !== 'playing') return;
+            if (player.turretCooldown > 0) {
+                addText(player.x, player.y - 25, `Ụ súng hồi ${Math.ceil(player.turretCooldown)}s`, '#7dd3fc');
+                return;
+            }
+            if (player.scrap < 18) {
+                addText(player.x, player.y - 25, 'Cần 18 Scrap để dựng ụ súng!', '#f87171');
+                return;
+            }
+            player.scrap -= 18;
+            player.turretCooldown = player.classKey === 'engineer' ? 13 : 19;
+            if (mpRoom && !mpIsHost && mpSocket?.connected) {
+                mpSocket.emit('combat:turret', { x: player.x, y: player.y });
+            } else {
+                if (turrets.length >= 2) turrets.shift();
+                turrets.push({ id: 'turret_' + Math.random().toString(36).slice(2), x: player.x, y: player.y, r: 13, hp: 100, life: 24, fireTimer: 0.2, angle: player.angle, damageMult: player.classKey === 'engineer' ? 1.35 : 1 });
+            }
+            addText(player.x, player.y - 35, '🛠️ ĐÃ TRIỂN KHAI Ụ SÚNG!', '#67e8f9');
+            spawnParticles(player.x, player.y, '#22d3ee', 14, 150);
+            AudioSys.playTone(280, 'triangle', 0.2, 0.1, 620);
+        }
+
+        function useEMP() {
+            if (!player || gameState !== 'playing') return;
+            if (player.empCooldown > 0) {
+                addText(player.x, player.y - 25, `EMP hồi ${Math.ceil(player.empCooldown)}s`, '#67e8f9');
+                return;
+            }
+            if (player.empCharges <= 0) {
+                addText(player.x, player.y - 25, 'Hết pin EMP! Hãy tìm pin xanh.', '#f87171');
+                return;
+            }
+            player.empCharges--;
+            player.empCooldown = 7;
+            let affected = 0;
+            if (mpRoom && !mpIsHost && mpSocket?.connected) {
+                mpSocket.emit('combat:emp', { x: player.x, y: player.y });
+                addText(player.x, player.y - 42, '⚡ ĐÃ GỬI XUNG EMP CHO ĐỘI!', '#67e8f9');
+            } else {
+                enemies.forEach(en => {
+                    const d = Math.hypot(en.x - player.x, en.y - player.y);
+                    if (d <= 300) {
+                        en.hp -= en.type === 'boss' ? 22 : 38;
+                        en.stunTimer = Math.max(en.stunTimer || 0, en.type === 'boss' ? 0.8 : 2.4);
+                        affected++;
+                        spawnParticles(en.x, en.y, '#67e8f9', 7, 120);
+                    }
+                });
+                addText(player.x, player.y - 42, `⚡ EMP: ${affected} mục tiêu bị vô hiệu hóa`, '#67e8f9');
+            }
+            spawnParticles(player.x, player.y, '#22d3ee', 32, 300);
+            AudioSys.pulse();
+        }
+
+        // ==========================================
+        // 5. GAME ACTIONS (START, CRAFT, DROP, END)
+        // ==========================================
+        function startGame(fromNetwork = false) {
+            if (mpRoom) { mpLastSnapshot = 0; mpLastSnapshotSeq = 0; }
+            if (mpRoom && !mpIsHost && !fromNetwork) {
+                mpSystemMessage('Chỉ chủ phòng mới có thể bắt đầu trận co-op.');
+                return;
+            }
+            AudioSys.init();
+            player = createPlayer();
+            kills = 0;
+            matchMoney = 0;
+            endlessScore = 0;
+            matchTime = 0;
+            supplyDropTimer = 58; battleEventTimer = 42; battleEvent = null; battleEventLeft = 0;
+            killCombo = 0; comboTimer = 0; turrets = [];
+            metaData.totalRuns++; saveMeta(); checkAchievements();
+            bullets = [];
+            enemies = [];
+            particles = [];
+            lootItems = [];
+            floatingTexts = [];
+            turrets = [];
+            cam.x = WORLD_SIZE / 2;
+            cam.y = WORLD_SIZE / 2;
+            cam.shake = 0;
+            touchJoy.moveX = touchJoy.moveY = touchJoy.aimX = touchJoy.aimY = 0;
+            touchJoy.aimActive = false;
+            wave = 1;
+            zoneRadius = 1500;
+            zoneTargetRadius = 1200;
+            zoneTimer = 45;
+            zonePhase = 0;
+            assignNewContract();
+
+            generateWorld();
+            spawnEnemy(6, false);
+
+            gameState = 'playing';
+            document.getElementById('lobbyOverlay').classList.add('hidden');
+            document.getElementById('endOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.remove('flex');
+            document.getElementById('pauseBtn').textContent = '⏸️';
+            document.getElementById('hudOverlay').classList.remove('hidden');
+            document.getElementById('hudEndlessBox').classList.toggle('hidden', gameMode !== 'endless');
+            document.getElementById('hudEndlessBox').classList.toggle('flex', gameMode === 'endless');
+            syncMobileUI();
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+            if (mpRoom && mpIsHost && !fromNetwork && mpSocket && mpSocket.connected) {
+                mpSocket.emit('match:start', { map: selectedMap, mode: gameMode });
+            }
+        }
+
+        function togglePause() {
+            if (gameState === 'playing') pauseGame();
+            else if (gameState === 'paused') resumeGame();
+        }
+
+        function pauseGame(fromVisibility = false) {
+            if (gameState !== 'playing') return;
+            gameState = 'paused';
+            mouse.down = false;
+            Object.keys(keys).forEach(key => keys[key] = false);
+            touchJoy.moveX = touchJoy.moveY = touchJoy.aimX = touchJoy.aimY = 0;
+            touchJoy.moveId = touchJoy.aimId = null;
+            touchJoy.aimActive = false;
+            syncMobileUI();
+            document.getElementById('pauseOverlay').classList.remove('hidden');
+            document.getElementById('pauseOverlay').classList.add('flex');
+            const btn = document.getElementById('pauseBtn');
+            if (btn) btn.textContent = '▶️';
+        }
+
+        function resumeGame() {
+            if (gameState !== 'paused') return;
+            gameState = 'playing';
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.remove('flex');
+            const btn = document.getElementById('pauseBtn');
+            if (btn) btn.textContent = '⏸️';
+            syncMobileUI();
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function returnToLobbyFromPause() {
+            if (gameState !== 'paused') return;
+            gameState = 'ended';
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.remove('flex');
+            document.getElementById('hudOverlay').classList.add('hidden');
+            document.getElementById('lobbyOverlay').classList.remove('hidden');
+            renderMetaUI();
+            gameState = 'lobby';
+        }
+
+        function returnToLobby() {
+            gameState = 'lobby';
+            syncMobileUI();
+            document.getElementById('endOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.add('hidden');
+            document.getElementById('pauseOverlay').classList.remove('flex');
+            document.getElementById('hudOverlay').classList.add('hidden');
+            document.getElementById('lobbyOverlay').classList.remove('hidden');
+            renderMetaUI();
+        }
+
+        function endGame(extracted, victory) {
+            if (mpSocket && mpSocket.connected && mpRoom && mpIsHost) mpSocket.emit('match:end', { extracted: !!extracted, victory: !!victory });
+            gameState = 'ended';
+            syncMobileUI();
+            const endlessMult = gameMode === 'endless' ? 1 + wave * 0.15 : 1;
+            const bonus = victory ? 300 : extracted ? 120 : 0;
+            const totalReward = Math.round((matchMoney + bonus) * endlessMult);
+            if (extracted || victory) {
+                metaData.money += totalReward;
+                metaData.wins += 1;
+            } else {
+                const kept = Math.floor(matchMoney * 0.5);
+                metaData.money += kept;
+            }
+            awardAccountXP(kills * 12 + (extracted || victory ? 45 : 0) + Math.floor(matchTime / 20));
+            if (kills > metaData.bestKills) metaData.bestKills = kills;
+            if (gameMode === 'endless') {
+                if (wave > metaData.bestEndlessWave) metaData.bestEndlessWave = wave;
+                if (endlessScore > metaData.bestEndlessScore) metaData.bestEndlessScore = endlessScore;
+            }
+            checkAchievements();
+            saveMeta();
+            mpSaveCloudProfile(true);
+
+            document.getElementById('hudOverlay').classList.add('hidden');
+            const endEl = document.getElementById('endOverlay');
+            endEl.classList.remove('hidden');
+            endEl.classList.add('flex');
+
+            if (victory) {
+                document.getElementById('endIcon').textContent = '👑';
+                document.getElementById('endTitle').textContent = 'CHIẾN THẮNG TUYỆT ĐỐI!';
+                document.getElementById('endTitle').className = 'text-3xl font-tech font-bold text-amber-400';
+                document.getElementById('endSubtitle').textContent = 'Bạn đã trụ vững đến cuối và giành trọn giải thưởng lớn!';
+                AudioSys.extract();
+            } else if (extracted) {
+                document.getElementById('endIcon').textContent = '🚁';
+                document.getElementById('endTitle').textContent = 'RÚT LUI THÀNH CÔNG!';
+                document.getElementById('endTitle').className = 'text-3xl font-tech font-bold text-emerald-400';
+                document.getElementById('endSubtitle').textContent = 'Trực thăng đã đón bạn an toàn cùng toàn bộ chiến lợi phẩm.';
+                AudioSys.extract();
+            } else {
+                document.getElementById('endIcon').textContent = '💀';
+                document.getElementById('endTitle').textContent = 'ĐÃ HY SINH!';
+                document.getElementById('endTitle').className = 'text-3xl font-tech font-bold text-rose-500';
+                document.getElementById('endSubtitle').textContent = 'Bạn chỉ mang về được một phần nhỏ dữ liệu thu thập.';
+            }
+
+            document.getElementById('endKills').textContent = kills;
+            document.getElementById('endReward').textContent = `+${extracted || victory ? totalReward : Math.floor(matchMoney * 0.5)}`;
+            document.getElementById('endWave').textContent = `${wave} (${gameMode === 'endless' ? 'Endless' : 'Chuẩn'})`;
+            document.getElementById('endScore').textContent = endlessScore;
+        }
+
+        function useMedkit() {
+            if (gameState !== 'playing' || !player) return;
+            if (player.medkits > 0 && player.hp < player.maxHp) {
+                player.medkits--;
+                player.hp = Math.min(player.maxHp, player.hp + 45);
+                AudioSys.heal();
+                addText(player.x, player.y - 25, '+45 MÁU', '#34d399');
+            }
+        }
+
+        function dropHeavyItem() {
+            if (gameState !== 'playing' || !player) return;
+            if (player.reserveAmmo >= 20) {
+                player.reserveAmmo -= 20;
+                spawnLoot(player.x + Math.cos(player.angle + Math.PI) * 35, player.y + Math.sin(player.angle + Math.PI) * 35, 'ammo');
+                addText(player.x, player.y - 25, 'Vứt 20 đạn (-7kg)', '#fbbf24');
+            }
+        }
+
+        function craftItem(type) {
+            if (gameState !== 'playing' || !player || !player.inSafeHouse) return;
+            if (type === 'heal' && player.scrap >= 10) {
+                player.scrap -= 10;
+                player.hp = Math.min(player.maxHp, player.hp + 45);
+                AudioSys.heal();
+                addText(player.x, player.y - 30, '🍲 +45 MÁU', '#34d399');
+            } else if (type === 'ammo' && player.scrap >= 10) {
+                player.scrap -= 10;
+                player.reserveAmmo += 25;
+                AudioSys.loot();
+                addText(player.x, player.y - 30, '📦 +25 ĐẠN', '#38bdf8');
+            } else if (type === 'armor' && player.scrap >= 12) {
+                player.scrap -= 12;
+                player.armor = Math.min(player.maxArmor, player.armor + 40);
+                AudioSys.loot();
+                addText(player.x, player.y - 30, '🛡️ +40 GIÁP', '#818cf8');
+            } else if (type === 'barricade' && player.scrap >= 15) {
+                const sh = safeHouses.find(s => Math.hypot(player.x - s.x, player.y - s.y) < s.r);
+                if (sh) {
+                    player.scrap -= 15;
+                    sh.barricadeHp = Math.min(sh.maxBarricade, sh.barricadeHp + 50);
+                    AudioSys.loot();
+                    addText(sh.x, sh.y - 40, 'Gia cố Rào +50%', '#fbbf24');
+                }
+            } else {
+                addText(player.x, player.y - 30, 'Thiếu Scrap!', '#f87171');
+            }
+        }
+
+        // ==========================================
+        // 6. COLLISION HELPERS
+        // ==========================================
+        function resolveCircleRect(ent, rect) {
+            const closestX = Math.max(rect.x, Math.min(ent.x, rect.x + rect.w));
+            const closestY = Math.max(rect.y, Math.min(ent.y, rect.y + rect.h));
+            const dx = ent.x - closestX;
+            const dy = ent.y - closestY;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < ent.r * ent.r) {
+                const dist = Math.sqrt(distSq) || 0.001;
+                const overlap = ent.r - dist;
+                ent.x += (dx / dist) * overlap;
+                ent.y += (dy / dist) * overlap;
+            }
+        }
+
+        function pointInRect(x, y, rect) {
+            return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+        }
+
+        function calcPlayerWeight() {
+            if (!player) return 0;
+            const carriedAmmo = Math.max(0, player.mag || 0) + Math.max(0, player.reserveAmmo || 0);
+            return carriedAmmo * WEIGHTS.ammo
+                + Math.max(0, player.medkits || 0) * WEIGHTS.medkit
+                + Math.max(0, player.armor || 0) * WEIGHTS.armorPoint
+                + Math.max(0, player.scrap || 0) * WEIGHTS.scrap;
+        }
+
+        // ==========================================
+        // 7. UPDATE LOOP
+        // ==========================================
+        function update(dt) {
+            const mpWorldHost = !mpRoom || mpIsHost;
+            if (mpWorldHost) {
+            matchTime += dt;
+            if (currentContract && currentContract.type === 'survive') {
+                contractTimer += dt;
+                while (contractTimer >= 1 && currentContract && currentContract.type === 'survive') {
+                    contractTimer -= 1;
+                    advanceContract('survive');
+                }
+            }
+            supplyDropTimer -= dt;
+            if (supplyDropTimer <= 0) { spawnSupplyDrop(); supplyDropTimer = 72 + Math.random() * 28; }
+            battleEventTimer -= dt;
+            if (battleEventLeft > 0) {
+                battleEventLeft -= dt;
+                if (battleEventLeft <= 0) { battleEvent = null; addText(player.x, player.y - 50, 'Sự kiện chiến trường kết thúc', '#cbd5e1'); }
+            }
+            if (battleEventTimer <= 0 && !battleEvent) {
+                battleEvent = ['overdrive', 'supply_bonus', 'double_xp'][Math.floor(Math.random() * 3)];
+                battleEventLeft = 14;
+                battleEventTimer = 55 + Math.random() * 25;
+                addText(player.x, player.y - 80, battleEvent === 'overdrive' ? '⚡ OVERDRIVE: TỐC ĐỘ BẮN TĂNG!' : battleEvent === 'double_xp' ? '🧠 DOUBLE XP: NHẬN GẤP ĐÔI KINH NGHIỆM!' : '🍀 MAY MẮN: THƯỞNG NHẶT ĐỒ TĂNG!', '#c084fc');
+            }
+            }
+            if (cam.shake > 0 && metaData.settings.shake) cam.shake = Math.max(0, cam.shake - dt * 25);
+            if (!metaData.settings.shake) cam.shake = 0;
+
+            if (player.shieldTimer > 0) player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+            if (player.shieldCooldown > 0) player.shieldCooldown = Math.max(0, player.shieldCooldown - dt);
+            if (player.empCooldown > 0) player.empCooldown = Math.max(0, player.empCooldown - dt);
+            if (player.turretCooldown > 0) player.turretCooldown = Math.max(0, player.turretCooldown - dt);
+            if (player.classKey === 'medic') {
+                player.classHealTimer -= dt;
+                if (player.classHealTimer <= 0) {
+                    player.classHealTimer = 10;
+                    if (player.hp < player.maxHp) {
+                        player.hp = Math.min(player.maxHp, player.hp + 4);
+                        addText(player.x, player.y - 25, '+4 HỒI PHỤC', '#34d399');
+                    }
+                }
+            }
+            if (comboTimer > 0) comboTimer -= dt;
+            else killCombo = 0;
+
+            // Dynamic Zone & Waves are advanced by the host in online matches.
+            if (mpWorldHost) {
+            zoneTimer -= dt;
+            if (zoneTimer <= 0) {
+                wave++;
+                zonePhase = (zonePhase + 1) % 3;
+                zoneTimer = gameMode === 'endless' ? 35 : 40;
+                zoneTargetRadius = gameMode === 'endless'
+                    ? (zoneTargetRadius < 420 ? 1350 : zoneTargetRadius - 220)
+                    : Math.max(220, zoneTargetRadius - 260);
+                if (gameMode === 'endless') {
+                    endlessScore += wave * 100;
+                    // Every 3 waves in Endless, refresh vault/beacon & grant milestone bonus
+                    if (wave % 3 === 0) {
+                        vault.opened = false;
+                        vault.progress = 0;
+                        beacon.active = false;
+                        beacon.progress = 0;
+                        matchMoney += wave * 35;
+                        addText(player.x, player.y - 75, `🌟 MỐC WAVE ${wave}! KÉT & TRẠM RÚT LUI ĐÃ LÀM MỚI!`, '#c084fc');
+                    }
+                }
+                spawnEnemy((gameMode === 'endless' ? 6 + wave * 3 : 5 + wave * 2), true);
+                addText(player.x, player.y - 60, `⚠️ ĐỢT ${wave}! VÒNG BO THU HẸP`, '#f87171');
+            }
+            if (zoneRadius > zoneTargetRadius) {
+                zoneRadius -= 18 * dt;
+            }
+
+            // Tide cycle on Flooded map
+            if (selectedMap === 'flooded') {
+                tideLevel = (Math.sin(matchTime * 0.35) + 1) / 2; // 0 to 1
+            }
+            }
+
+            // Player Aim (Mouse or Right Joystick)
+            if (isMobileTouchActive() && touchJoy.aimActive) {
+                player.angle = Math.atan2(touchJoy.aimY, touchJoy.aimX);
+            } else {
+                const worldMouseX = mouse.x - canvas.width / 2 + cam.x;
+                const worldMouseY = mouse.y - canvas.height / 2 + cam.y;
+                player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+            }
+
+            // Weight Penalty (Bullet-as-Currency core)
+            const weight = calcPlayerWeight();
+            const overWeight = weight > player.maxWeight;
+            let moveSpeed = player.speed * (1 + (player.runPerks.speed || 0) * 0.06);
+            if (overWeight) moveSpeed *= 0.65;
+            else if (weight > player.maxWeight * 0.8) moveSpeed *= 0.85;
+
+            // Flooded tide slow & push
+            if (selectedMap === 'flooded' && tideLevel > 0.65) {
+                moveSpeed *= 0.8;
+                player.x += 18 * dt; // Dòng nước đẩy nhẹ
+            }
+
+            // Dash
+            if (player.dashCooldown > 0) player.dashCooldown -= dt;
+            if (player.dashTimer > 0) {
+                player.dashTimer -= dt;
+                moveSpeed *= 2.5;
+            }
+
+            // Movement (WASD / Arrows + Left Touch Joystick)
+            let mx = touchJoy.moveX, my = touchJoy.moveY;
+            if (keys['w'] || keys['arrowup']) my -= 1;
+            if (keys['s'] || keys['arrowdown']) my += 1;
+            if (keys['a'] || keys['arrowleft']) mx -= 1;
+            if (keys['d'] || keys['arrowright']) mx += 1;
+            if (mx !== 0 || my !== 0) {
+                const len = Math.hypot(mx, my);
+                const norm = Math.min(1, len);
+                player.x += (mx / len) * moveSpeed * norm * dt;
+                player.y += (my / len) * moveSpeed * norm * dt;
+            }
+            // World bounds
+            player.x = Math.max(player.r, Math.min(WORLD_SIZE - player.r, player.x));
+            player.y = Math.max(player.r, Math.min(WORLD_SIZE - player.r, player.y));
+
+            // Obstacle collisions
+            obstacles.forEach(rect => resolveCircleRect(player, rect));
+
+            // Safe House check
+            player.inSafeHouse = safeHouses.some(s => Math.hypot(player.x - s.x, player.y - s.y) < s.r);
+            document.getElementById('safeHouseMenu').classList.toggle('hidden', !player.inSafeHouse);
+
+            // Broken Ice damage (Arctic)
+            if (selectedMap === 'arctic') {
+                icePatches.forEach(ice => {
+                    if (ice.broken && Math.hypot(player.x - ice.x, player.y - ice.y) < ice.r) {
+                        damagePlayer(12 * dt);
+                    }
+                });
+            }
+
+            // Portals & Traps (Ruins)
+            if (player.teleportCooldown > 0) player.teleportCooldown -= dt;
+            if (selectedMap === 'ruins') {
+                portals.forEach(p => {
+                    if (player.teleportCooldown <= 0 && Math.hypot(player.x - p.x, player.y - p.y) < p.r) {
+                        const target = portals[p.pair];
+                        player.x = target.x;
+                        player.y = target.y;
+                        player.teleportCooldown = 2.5;
+                        AudioSys.teleport();
+                        spawnParticles(player.x, player.y, p.color, 16, 200);
+                        addText(player.x, player.y - 25, 'DỊCH CHUYỂN!', p.color);
+                    }
+                });
+                traps.forEach(t => {
+                    t.phase += dt * 2.2;
+                    const active = Math.sin(t.phase) > 0.3;
+                    if (active && Math.hypot(player.x - t.x, player.y - t.y) < t.r) {
+                        damagePlayer(18 * dt);
+                    }
+                });
+            }
+
+            // Zone damage
+            const distFromCenter = Math.hypot(player.x - WORLD_SIZE / 2, player.y - WORLD_SIZE / 2);
+            if (distFromCenter > zoneRadius) {
+                damagePlayer(8 * dt);
+            }
+
+            // Reloading
+            if (player.reloadTimer > 0) {
+                player.reloadTimer -= dt;
+                if (player.reloadTimer <= 0) {
+                    const needed = player.maxMag - player.mag;
+                    const take = Math.min(needed, player.reserveAmmo);
+                    player.mag += take;
+                    player.reserveAmmo -= take;
+                }
+            }
+
+            // Shockwave pulse [Space]
+            if (player.pulseCooldown > 0) player.pulseCooldown -= dt;
+
+            // Interactions: Vault & Extraction Beacon
+            const interacting = keys['f'] || touchJoy.interactHold;
+            let promptText = '';
+            if (mpWorldHost && !vault.opened && Math.hypot(player.x - vault.x, player.y - vault.y) < vault.r + 36) {
+                promptText = 'Đứng giữ [F] để mở Két Sắt Kho Báu';
+                if (interacting) {
+                    vault.progress += dt / 3.5;
+                    if (vault.progress >= 1) {
+                        vault.opened = true;
+                        AudioSys.extract();
+                        matchMoney += 250;
+                        endlessScore += 300;
+                        spawnLoot(vault.x - 25, vault.y + 30, 'ammo');
+                        spawnLoot(vault.x + 25, vault.y + 30, 'armor');
+                        spawnLoot(vault.x, vault.y + 45, 'medkit');
+                        addText(vault.x, vault.y - 30, '💰 MỞ KÉT +250 TIỀN!', '#fbbf24');
+                    }
+                }
+            }
+
+            if (mpWorldHost && Math.hypot(player.x - beacon.x, player.y - beacon.y) < beacon.r + 42) {
+                if (!beacon.active) {
+                    promptText = 'Nhấn [F] kích hoạt Tín Hiệu Rút Lui Sớm (Trụ 10s)';
+                    if (interacting) {
+                        beacon.active = true;
+                        AudioSys.pulse();
+                        spawnEnemy(4, true);
+                        addText(beacon.x, beacon.y - 40, '🚁 ĐÃ GỌI CỨU HỘ! ĐỊCH ĐANG KÉO TỚI!', '#38bdf8');
+                    }
+                } else {
+                    beacon.progress = Math.min(beacon.holdTime, beacon.progress + dt);
+                    promptText = `Đang chờ trực thăng... ${Math.ceil(beacon.holdTime - beacon.progress)}s`;
+                    if (beacon.progress >= beacon.holdTime) {
+                        endGame(true, false);
+                        return;
+                    }
+                }
+            } else if (beacon.active) {
+                beacon.progress = Math.max(0, beacon.progress - dt * 1.5);
+            }
+            // Shooting (Mouse down or Right Joystick pulled)
+            const wantsFire = mouse.down || (isMobileTouchActive() && touchJoy.aimActive);
+            const wpn = WEAPONS[player.weaponKey] || WEAPONS.rifle;
+            if (player.fireCooldown > 0) player.fireCooldown -= dt;
+            if (wantsFire && player.fireCooldown <= 0 && player.reloadTimer <= 0) {
+                if (player.mag > 0) {
+                    player.mag--;
+                    player.fireCooldown = wpn.fireRate * (battleEvent === 'overdrive' ? 0.62 : 1);
+                    const dmgMult = 1 + (metaData.upgrades.damage || 0) * 0.12 + (player.runPerks.damage || 0) * 0.08 + (player.classKey === 'assault' ? 0.10 : 0);
+                    if (mpSocket && mpSocket.connected && mpRoom && !mpIsHost) {
+                        mpSocket.emit('combat:fire', { x: player.x, y: player.y, angle: player.angle, weapon: wpn.key });
+                    }
+                    if (!mpRoom || mpIsHost) {
+                        for (let p = 0; p < wpn.pellets; p++) {
+                            const spreadAng = player.angle + (Math.random() - 0.5) * wpn.spread;
+                            bullets.push({
+                                x: player.x + Math.cos(spreadAng) * 20,
+                                y: player.y + Math.sin(spreadAng) * 20,
+                                vx: Math.cos(spreadAng) * wpn.speed,
+                                vy: Math.sin(spreadAng) * wpn.speed,
+                                r: wpn.key === 'sniper' ? 5 : 4,
+                                fromPlayer: true,
+                                dmg: wpn.dmg * dmgMult,
+                                color: wpn.color,
+                                life: wpn.key === 'sniper' ? 1.5 : 1.2
+                            });
+                        }
+                    }
+                    if (metaData.settings.shake) cam.shake = wpn.key === 'sniper' ? 6 : 3.5;
+                    AudioSys.shoot();
+
+                    // Shooting cracks thin ice on Arctic map!
+                    if (selectedMap === 'arctic') {
+                        icePatches.forEach(ice => {
+                            if (!ice.broken && Math.hypot(player.x - ice.x, player.y - ice.y) < ice.r + 60) {
+                                ice.hp -= 12;
+                                if (ice.hp <= 0) {
+                                    ice.broken = true;
+                                    AudioSys.iceCrack();
+                                    spawnParticles(ice.x, ice.y, '#bae6fd', 20, 220);
+                                    addText(ice.x, ice.y, '💥 VỠ BĂNG!', '#7dd3fc');
+                                }
+                            }
+                        });
+                    }
+                } else if (player.reserveAmmo > 0) {
+                    startReload();
+                }
+            }
+
+            const promptEl = document.getElementById('actionPrompt');
+            if (promptText) {
+                promptEl.textContent = promptText;
+                promptEl.classList.remove('hidden');
+            } else {
+                promptEl.classList.add('hidden');
+            }
+
+            // Pick up Loot
+            for (let i = lootItems.length - 1; i >= 0; i--) {
+                const it = lootItems[i];
+                it.bob += dt * 4;
+                if (Math.hypot(player.x - it.x, player.y - it.y) < player.r + it.r + player.pickupRadius + (player.runPerks.magnet || 0) * 12) {
+                    if (mpRoom && !mpIsHost) {
+                        if (!it.claimPending && it.id && mpSocket?.connected) {
+                            it.claimPending = true;
+                            mpSocket.emit('loot:claim-request', { lootId: it.id });
+                        }
+                        continue;
+                    }
+                    mpGrantLootItem(it);
+                    lootItems.splice(i, 1);
+                }
+            }
+
+            // Update Bullets
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.x += b.vx * dt;
+                b.y += b.vy * dt;
+                b.life -= dt;
+                if (b.life <= 0 || obstacles.some(r => pointInRect(b.x, b.y, r))) {
+                    spawnParticles(b.x, b.y, '#e2e8f0', 4, 80);
+                    bullets.splice(i, 1);
+                    continue;
+                }
+                if (mpRoom && !mpIsHost) continue;
+
+                if (b.fromPlayer) {
+                    let hit = false;
+                    for (let j = enemies.length - 1; j >= 0; j--) {
+                        const e = enemies[j];
+                        if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + b.r) {
+                            e.hp -= b.dmg;
+                            e.hitFlash = 0.12;
+                            spawnParticles(b.x, b.y, '#fb7185', 5, 110);
+                            AudioSys.hit();
+                            hit = true;
+                            if (e.hp <= 0) {
+                                kills++; metaData.totalKills++;
+                                if (e.type === 'boss') metaData.totalBosses = (metaData.totalBosses || 0) + 1;
+                                killCombo++; comboTimer = 6.5;
+                                metaData.bestCombo = Math.max(metaData.bestCombo || 0, killCombo);
+                                awardAccountXP(e.type === 'boss' ? 75 : e.type === 'heavy' ? 35 : e.type === 'medic' ? 30 : 22);
+                                const rewardCoins = e.type === 'boss' ? 180 : e.type === 'heavy' ? 60 : e.type === 'medic' ? 42 : e.type === 'sniper' ? 38 : e.type === 'scout' ? 22 : 25;
+                                matchMoney += rewardCoins + (killCombo >= 3 ? 5 * Math.floor(killCombo / 3) : 0);
+                                endlessScore += rewardCoins * 2;
+                                if (killCombo >= 3 && killCombo % 3 === 0) addText(e.x, e.y - 30, `🔥 COMBO x${killCombo}!`, '#f0abfc');
+                                advanceContract('kill');
+                                if (e.type === 'heavy' || e.type === 'boss' || e.type === 'medic') advanceContract('elite');
+                                AudioSys.kill();
+                                spawnParticles(e.x, e.y, e.type === 'boss' ? '#c084fc' : '#ef4444', e.type === 'boss' ? 28 : 12, 160);
+                                const dropRoll = Math.random();
+                                if (e.type === 'boss') {
+                                    spawnLoot(e.x, e.y, 'money'); spawnLoot(e.x + 20, e.y, 'battery'); spawnLoot(e.x - 20, e.y, 'intel');
+                                    spawnLoot(e.x, e.y + 20, 'armor');
+                                } else if (dropRoll < 0.84) {
+                                    const drops = ['ammo', 'scrap', 'money', 'armor', 'medkit', 'battery', 'intel'];
+                                    const weights = [25, 20, 18, 13, 8, 9, 7];
+                                    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+                                    let picked = 'ammo';
+                                    for (let k = 0; k < drops.length; k++) { r -= weights[k]; if (r <= 0) { picked = drops[k]; break; } }
+                                    spawnLoot(e.x, e.y, picked);
+                                }
+                                checkAchievements();
+                                enemies.splice(j, 1);
+                            }
+                            break;
+                        }
+                    }
+                    if (hit) bullets.splice(i, 1);
+                } else {
+                    const remoteHit = mpIsHost ? mpGetRemotePlayers().find(remote => Math.hypot(b.x - remote.x, b.y - remote.y) < 22 + b.r) : null;
+                    if (remoteHit && mpSocket && mpSocket.connected) {
+                        mpSocket.emit('player:damage', { targetId: remoteHit.id, amount: b.dmg });
+                        spawnParticles(b.x, b.y, '#f87171', 5, 100);
+                        bullets.splice(i, 1);
+                    } else if (Math.hypot(b.x - player.x, b.y - player.y) < player.r + b.r) {
+                        damagePlayer(b.dmg);
+                        spawnParticles(b.x, b.y, '#f87171', 5, 100);
+                        bullets.splice(i, 1);
+                    }
+                }
+            }
+
+            // Update Enemies: host is the combat authority in online rooms.
+            if (!mpRoom || mpIsHost) {
+            enemies.forEach(e => {
+                if (e.hitFlash > 0) e.hitFlash -= dt;
+                if (e.stunTimer > 0) e.stunTimer = Math.max(0, e.stunTimer - dt);
+                const remoteTargets = mpIsHost ? mpGetRemotePlayers() : [];
+                let enemyTarget = { id: mpMyId, x: player.x, y: player.y };
+                let nearestDistance = Math.hypot(player.x - e.x, player.y - e.y);
+                remoteTargets.forEach(remote => {
+                    const d = Math.hypot(remote.x - e.x, remote.y - e.y);
+                    if (d < nearestDistance) { nearestDistance = d; enemyTarget = remote; }
+                });
+                const ang = Math.atan2(enemyTarget.y - e.y, enemyTarget.x - e.x);
+                const dist = nearestDistance;
+
+                if (e.type === 'medic') {
+                    e.supportTimer -= dt;
+                    if (e.supportTimer <= 0) {
+                        e.supportTimer = 4.2;
+                        const ally = enemies.find(other => other !== e && other.hp < other.maxHp && Math.hypot(other.x - e.x, other.y - e.y) < 240);
+                        if (ally) {
+                            ally.hp = Math.min(ally.maxHp, ally.hp + 20);
+                            spawnParticles(ally.x, ally.y, '#4ade80', 8, 90);
+                            addText(ally.x, ally.y - 22, '+20 HỒI PHỤC', '#4ade80');
+                        }
+                    }
+                }
+
+                if (e.stunTimer <= 0) {
+                    const inSafe = safeHouses.find(sh => Math.hypot(e.x - sh.x, e.y - sh.y) < sh.r + 12 && sh.barricadeHp > 0);
+                    const preferredRange = e.type === 'sniper' ? 430 : e.type === 'medic' ? 210 : 140;
+                    const bossEnraged = e.type === 'boss' && e.hp <= e.maxHp * 0.5;
+                    const enemyMoveSpeed = e.speed * (bossEnraged ? 1.28 : 1);
+                    if (inSafe) {
+                        inSafe.barricadeHp -= 12 * dt;
+                        e.x -= Math.cos(ang) * enemyMoveSpeed * 0.8 * dt;
+                        e.y -= Math.sin(ang) * enemyMoveSpeed * 0.8 * dt;
+                    } else if (dist > preferredRange + 18 || (e.type === 'sniper' && dist < preferredRange - 100)) {
+                        const moveDir = e.type === 'sniper' && dist < preferredRange - 100 ? -1 : 1;
+                        e.x += Math.cos(ang) * enemyMoveSpeed * moveDir * dt;
+                        e.y += Math.sin(ang) * enemyMoveSpeed * moveDir * dt;
+                    }
+                    obstacles.forEach(rect => resolveCircleRect(e, rect));
+
+                    e.shootTimer -= dt;
+                    const shootRange = e.type === 'sniper' ? 760 : e.type === 'boss' ? 600 : 520;
+                    if (e.type !== 'scout' && e.shootTimer <= 0 && dist < shootRange && !player.inSafeHouse) {
+                        e.shootTimer = e.type === 'boss' ? (bossEnraged ? 1.35 : 2.0) : e.type === 'sniper' ? 2.1 : e.type === 'heavy' ? 1.8 : 1.45;
+                        if (e.type === 'boss') {
+                            const volleyCount = bossEnraged ? 12 : 8;
+                            for (let shot = 0; shot < volleyCount; shot++) {
+                                const a = (Math.PI * 2 * shot / volleyCount) + matchTime * (bossEnraged ? 0.55 : 0.35);
+                                const volleySpeed = bossEnraged ? 370 : 300;
+                                bullets.push({ x: e.x + Math.cos(a) * 22, y: e.y + Math.sin(a) * 22, vx: Math.cos(a) * volleySpeed, vy: Math.sin(a) * volleySpeed, r: 6, fromPlayer: false, dmg: bossEnraged ? 13 : 11, life: 2.5 });
+                            }
+                        } else {
+                            const speed = e.type === 'sniper' ? 610 : 420;
+                            bullets.push({
+                                x: e.x + Math.cos(ang) * 18, y: e.y + Math.sin(ang) * 18,
+                                vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+                                r: e.type === 'sniper' ? 6 : 5, fromPlayer: false,
+                                dmg: e.type === 'sniper' ? 15 : e.type === 'heavy' ? 14 : 9,
+                                life: e.type === 'sniper' ? 2.2 : 1.8
+                            });
+                        }
+                        AudioSys.enemyShoot();
+                    }
+                    if (dist < e.r + player.r) {
+                        const contactDamage = (e.type === 'scout' ? 11 : 15) * dt;
+                        if (enemyTarget.id && enemyTarget.id !== mpMyId && mpIsHost && mpSocket?.connected) {
+                            mpSocket.emit('player:damage', { targetId: enemyTarget.id, amount: contactDamage });
+                        } else {
+                            damagePlayer(contactDamage);
+                        }
+                    }
+                }
+            });
+            }
+
+            // Deployable sentry turrets automatically target the nearest enemy.
+            if (!mpRoom || mpIsHost) {
+            for (let i = turrets.length - 1; i >= 0; i--) {
+                const turret = turrets[i];
+                turret.life -= dt;
+                turret.fireTimer -= dt;
+                if (turret.life <= 0 || turret.hp <= 0) { turrets.splice(i, 1); continue; }
+                let target = null, bestDist = 460;
+                enemies.forEach(en => { const d = Math.hypot(en.x - turret.x, en.y - turret.y); if (d < bestDist) { bestDist = d; target = en; } });
+                if (target) {
+                    turret.angle = Math.atan2(target.y - turret.y, target.x - turret.x);
+                    if (turret.fireTimer <= 0) {
+                        turret.fireTimer = 0.42;
+                        const turretDmg = 14 * (turret.damageMult || (player.classKey === 'engineer' ? 1.35 : 1));
+                        bullets.push({ x: turret.x + Math.cos(turret.angle) * 15, y: turret.y + Math.sin(turret.angle) * 15, vx: Math.cos(turret.angle) * 720, vy: Math.sin(turret.angle) * 720, r: 4, fromPlayer: true, dmg: turretDmg, color: '#22d3ee', life: 1.25, fromTurret: true });
+                    }
+                }
+            }
+            }
+
+            // Victory condition in Standard mode (Endless continues infinitely)
+            if ((!mpRoom || mpIsHost) && gameMode === 'standard' && wave >= 4 && enemies.length === 0) {
+                endGame(true, true);
+                return;
+            }
+
+            // Particles & floating texts
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const t = floatingTexts[i];
+                t.y += t.vy * dt;
+                t.life -= dt;
+                if (t.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            // Snow particles (Arctic)
+            if (selectedMap === 'arctic') {
+                snowParticles.forEach(s => {
+                    s.x += s.vx * dt;
+                    s.y += s.vy * dt;
+                    if (s.x < 0) s.x = canvas.width;
+                    if (s.y > canvas.height) s.y = 0;
+                });
+            }
+
+            // Camera follow
+            cam.x += (player.x - cam.x) * 8 * dt;
+            cam.y += (player.y - cam.y) * 8 * dt;
+
+            updateHUD(weight);
+        }
+
+        function damagePlayer(amount) {
+            if (!player || player.hp <= 0) return;
+            if (player.shieldTimer > 0) {
+                // Energy shield absorbs incoming damage
+                return;
+            }
+            if (player.armor > 0) {
+                const absorbed = Math.min(player.armor, amount * 0.65);
+                player.armor -= absorbed;
+                amount -= absorbed;
+            }
+            player.hp -= amount;
+            if (metaData.settings.shake) cam.shake = Math.max(cam.shake, 4);
+            if (player.hp <= 0) {
+                player.hp = 0;
+                endGame(false, false);
+            }
+        }
+
+        function startReload() {
+            if (!player || gameState !== 'playing') return;
+            if (player.reloadTimer <= 0 && player.mag < player.maxMag && player.reserveAmmo > 0) {
+                const mult = 1 - (metaData.upgrades.reload || 0) * 0.1;
+                player.reloadTimer = 1.15 * mult;
+            }
+        }
+
+        function updateHUD(weight) {
+            document.getElementById('hudWave').textContent = gameMode === 'endless' ? `ĐỢT ${wave} ♾️` : `ĐỢT ${wave}/4`;
+            const mins = String(Math.floor(Math.max(0, zoneTimer) / 60)).padStart(2, '0');
+            const secs = String(Math.floor(Math.max(0, zoneTimer) % 60)).padStart(2, '0');
+            document.getElementById('hudZoneTimer').textContent = `${mins}:${secs}`;
+            const effects = ['Khói độc', 'Mất điện / Sương mù', 'Bầy quái dồn về tâm'];
+            document.getElementById('hudZoneEffect').textContent = effects[zonePhase];
+            document.getElementById('hudEnemiesLeft').textContent = enemies.length;
+            document.getElementById('hudEndlessScore').textContent = endlessScore;
+            document.getElementById('hudKills').textContent = kills;
+            const comboEl = document.getElementById('hudCombo'); if (comboEl) comboEl.textContent = `x${killCombo}`;
+            const empEl = document.getElementById('hudEmpCharges'); if (empEl) empEl.textContent = player.empCharges;
+            const turretEl = document.getElementById('hudTurretStatus'); if (turretEl) turretEl.textContent = player.turretCooldown > 0 ? `${Math.ceil(player.turretCooldown)}s` : 'SẴN SÀNG';
+            const levelHud = document.getElementById('hudAccountLevel'); if (levelHud) levelHud.textContent = `LV ${metaData.accountLevel} • ${metaData.accountXP}/${xpForNextLevel(metaData.accountLevel)} XP`;
+            const eventHud = document.getElementById('hudBattleEvent'); if (eventHud) eventHud.textContent = battleEvent ? `${battleEvent === 'overdrive' ? '⚡ OVERDRIVE' : battleEvent === 'double_xp' ? '🧠 DOUBLE XP' : '🍀 BONUS LOOT'} ${Math.ceil(battleEventLeft)}s` : `📦 Tiếp tế: ${Math.ceil(supplyDropTimer)}s`;
+            document.getElementById('hudMatchMoney').textContent = matchMoney;
+            document.getElementById('hudHpText').textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+            document.getElementById('hudHpBar').style.width = `${Math.max(0, player.hp / player.maxHp * 100)}%`;
+            document.getElementById('hudArmorText').textContent = `${Math.ceil(player.armor)} / ${player.maxArmor}`;
+            document.getElementById('hudArmorBar').style.width = `${Math.max(0, player.armor / player.maxArmor * 100)}%`;
+            document.getElementById('hudWeightText').textContent = `${weight.toFixed(1)} / ${player.maxWeight} kg`;
+            document.getElementById('hudWeightBar').style.width = `${Math.min(100, weight / player.maxWeight * 100)}%`;
+            document.getElementById('hudMag').textContent = player.mag;
+            document.getElementById('hudReserveAmmo').textContent = player.reserveAmmo;
+            document.getElementById('hudMedkits').textContent = player.medkits;
+            document.getElementById('hudScrap').textContent = player.scrap;
+            document.getElementById('hudReloading').classList.toggle('hidden', player.reloadTimer <= 0);
+
+            // Contract HUD
+            if (currentContract) {
+                document.getElementById('hudContractText').textContent = `${currentContract.desc} (${currentContract.progress}/${currentContract.target})`;
+                document.getElementById('hudContractBar').style.width = `${Math.min(100, (currentContract.progress / currentContract.target) * 100)}%`;
+            }
+
+            // Weapon & Shield HUD
+            const wpn = WEAPONS[player.weaponKey] || WEAPONS.rifle;
+            document.getElementById('hudWeaponName').textContent = wpn.name;
+            const shieldEl = document.getElementById('hudShieldStatus');
+            if (player.shieldTimer > 0) {
+                shieldEl.textContent = `BẬT (${player.shieldTimer.toFixed(1)}s)`;
+                shieldEl.className = 'font-tech font-bold text-xs text-emerald-400';
+            } else if (player.shieldCooldown > 0) {
+                shieldEl.textContent = `${Math.ceil(player.shieldCooldown)}s`;
+                shieldEl.className = 'font-tech font-bold text-xs text-slate-400';
+            } else {
+                shieldEl.textContent = 'SẴN SÀNG';
+                shieldEl.className = 'font-tech font-bold text-xs text-cyan-300';
+            }
+        }
+
+        function draw() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(0, 0, w, h);
+            ctx.save();
+            const shakeX = metaData.settings.shake ? (Math.random() - 0.5) * cam.shake : 0;
+            const shakeY = metaData.settings.shake ? (Math.random() - 0.5) * cam.shake : 0;
+            ctx.translate(w / 2 - cam.x + shakeX, h / 2 - cam.y + shakeY);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+            ctx.lineWidth = 1;
+            const grid = 100;
+            for (let x = 0; x <= WORLD_SIZE; x += grid) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_SIZE); ctx.stroke();
+            }
+            for (let y = 0; y <= WORLD_SIZE; y += grid) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_SIZE, y); ctx.stroke();
+            }
+
+            // World Border
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+            // Arctic Thin Ice Patches
+            if (selectedMap === 'arctic') {
+                icePatches.forEach(ice => {
+                    ctx.beginPath();
+                    ctx.arc(ice.x, ice.y, ice.r, 0, Math.PI * 2);
+                    ctx.fillStyle = ice.broken ? '#1e3a8a' : `rgba(186, 230, 253, 0.75)`;
+                    ctx.fill();
+                    ctx.strokeStyle = ice.broken ? '#38bdf8' : '#7dd3fc';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                });
+            }
+
+            // Ruins Traps & Portals
+            if (selectedMap === 'ruins') {
+                traps.forEach(t => {
+                    const active = Math.sin(t.phase) > 0.3;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+                    ctx.fillStyle = active ? 'rgba(239, 68, 68, 0.4)' : 'rgba(100, 116, 139, 0.25)';
+                    ctx.fill();
+                    ctx.strokeStyle = active ? '#ef4444' : '#64748b';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                });
+                portals.forEach(p => {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fillStyle = p.color + '44';
+                    ctx.fill();
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                });
+            }
+
+            // Safe Houses (Cozy Warm Zones)
+            safeHouses.forEach(s => {
+                const grad = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, s.r);
+                grad.addColorStop(0, 'rgba(251, 146, 60, 0.45)');
+                grad.addColorStop(1, 'rgba(251, 146, 60, 0.05)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = s.barricadeHp > 0 ? '#f59e0b' : '#64748b';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([8, 6]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#fef3c7';
+                ctx.font = 'bold 12px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText(`🔥 NHÀ AN TOÀN (${Math.ceil(s.barricadeHp)}%)`, s.x, s.y - s.r + 20);
+            });
+
+            // Vault & Extraction Beacon
+            ctx.fillStyle = vault.opened ? '#475569' : '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(vault.x, vault.y, vault.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 12px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText(vault.opened ? 'KÉT ĐÃ MỞ' : 'KÉT KHO BÁU', vault.x, vault.y - vault.r - 8);
+            if (vault.progress > 0 && !vault.opened) {
+                ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 5;
+                ctx.beginPath(); ctx.arc(vault.x, vault.y, vault.r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * vault.progress); ctx.stroke();
+            }
+
+            ctx.fillStyle = beacon.active ? '#10b981' : '#0ea5e9';
+            ctx.beginPath();
+            ctx.arc(beacon.x, beacon.y, beacon.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.fillText(beacon.active ? '🚁 ĐANG ĐÓN...' : 'TRẠM RÚT LUI', beacon.x, beacon.y - beacon.r - 8);
+            if (beacon.active) {
+                ctx.strokeStyle = '#34d399'; ctx.lineWidth = 5;
+                ctx.beginPath(); ctx.arc(beacon.x, beacon.y, beacon.r + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (beacon.progress / beacon.holdTime)); ctx.stroke();
+            }
+
+            // Loot Items
+            lootItems.forEach(it => {
+                const colors = { ammo: '#fbbf24', medkit: '#34d399', armor: '#38bdf8', scrap: '#94a3b8', money: '#f59e0b', battery: '#22d3ee', intel: '#c4b5fd' };
+                const labels = { ammo: 'Đ', medkit: '+', armor: 'G', scrap: 'S', money: '$', battery: 'E', intel: 'I' };
+                const yOff = Math.sin(it.bob) * 3;
+                ctx.fillStyle = colors[it.type];
+                ctx.beginPath();
+                ctx.arc(it.x, it.y + yOff, it.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 11px Inter';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(labels[it.type], it.x, it.y + yOff);
+            });
+
+            // Obstacles
+            obstacles.forEach(r => {
+                ctx.fillStyle = selectedMap === 'flooded' ? '#334155' : selectedMap === 'arctic' ? '#64748b' : '#44403c';
+                ctx.fillRect(r.x, r.y, r.w, r.h);
+                ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(r.x, r.y, r.w, r.h);
+            });
+
+            // Enemies
+            enemies.forEach(e => {
+                ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.type === 'boss' && e.hp <= e.maxHp * 0.5 ? '#e879f9' : e.type === 'boss' ? '#a855f7' : e.type === 'heavy' ? '#991b1b' : e.type === 'scout' ? '#fb923c' : e.type === 'sniper' ? '#60a5fa' : e.type === 'medic' ? '#22c55e' : '#ef4444';
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+                ctx.fill();
+                if (e.type === 'medic') { ctx.strokeStyle = '#86efac'; ctx.lineWidth = 2; ctx.stroke(); }
+                if (e.stunTimer > 0) { ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 3; ctx.stroke(); }
+                if (e.type === 'boss') {
+                    ctx.strokeStyle = e.hp <= e.maxHp * 0.5 ? '#f0abfc' : '#fde047';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                }
+                // HP bar
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(e.x - 16, e.y - e.r - 10, 32, 4);
+                ctx.fillStyle = '#f87171';
+                ctx.fillRect(e.x - 16, e.y - e.r - 10, 32 * (e.hp / e.maxHp), 4);
+            });
+
+            // Deployable sentry turrets
+            turrets.forEach(t => {
+                ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
+                ctx.fillStyle = '#0e7490'; ctx.fillRect(-11, -11, 22, 22);
+                ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 2; ctx.strokeRect(-11, -11, 22, 22);
+                ctx.fillStyle = '#cffafe'; ctx.fillRect(2, -4, 17, 8);
+                ctx.restore();
+                ctx.fillStyle = '#0f172a'; ctx.fillRect(t.x - 15, t.y + 15, 30, 4);
+                ctx.fillStyle = '#22d3ee'; ctx.fillRect(t.x - 15, t.y + 15, 30 * Math.max(0, t.life / 24), 4);
+            });
+
+            // Player
+            if (player) {
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                if (player.shieldTimer > 0) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, player.r + 9, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+                    ctx.lineWidth = 3;
+                    ctx.fill();
+                    ctx.stroke();
+                }
+                ctx.rotate(player.angle);
+                // Gun barrel
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(6, -4, 20, 8);
+                // Body
+                ctx.fillStyle = '#0ea5e9';
+                ctx.beginPath();
+                ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+
+            // Remote co-op teammates (rendered in the same world camera)
+            mpGetRemotePlayers().forEach(remote => {
+                ctx.save();
+                ctx.translate(remote.x, remote.y);
+                ctx.rotate(Number(remote.angle) || 0);
+                ctx.fillStyle = '#34d399';
+                ctx.fillRect(6, -4, 20, 8);
+                ctx.fillStyle = '#10b981';
+                ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#d1fae5'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.restore();
+                ctx.fillStyle = '#d1fae5';
+                ctx.font = 'bold 11px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText((remote.name || 'Đồng đội').slice(0, 18), remote.x, remote.y - 24);
+                if (Number.isFinite(remote.hp) && Number.isFinite(remote.maxHp) && remote.maxHp > 0) {
+                    ctx.fillStyle = '#0f172a'; ctx.fillRect(remote.x - 16, remote.y - 19, 32, 4);
+                    ctx.fillStyle = '#34d399'; ctx.fillRect(remote.x - 16, remote.y - 19, 32 * Math.max(0, Math.min(1, remote.hp / remote.maxHp)), 4);
+                }
+            });
+
+            // Bullets
+            bullets.forEach(b => {
+                ctx.fillStyle = b.fromPlayer ? '#fde047' : '#fb7185';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Dynamic Zone Circle
+            ctx.strokeStyle = zonePhase === 0 ? '#22c55e' : zonePhase === 1 ? '#6366f1' : '#ef4444';
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.arc(WORLD_SIZE / 2, WORLD_SIZE / 2, zoneRadius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Floating Texts
+            floatingTexts.forEach(t => {
+                ctx.globalAlpha = Math.max(0, t.life);
+                ctx.fillStyle = t.color;
+                ctx.font = 'bold 14px Inter';
+                ctx.textAlign = 'center';
+                ctx.fillText(t.text, t.x, t.y);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+
+            // Screen-space Weather / Blackout Fog
+            if (selectedMap === 'arctic') {
+                ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                snowParticles.forEach(s => {
+                    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+                });
+            }
+            if (zonePhase === 1 || selectedMap === 'arctic') {
+                const rad = zonePhase === 1 ? 260 : 380;
+                const fog = ctx.createRadialGradient(w / 2, h / 2, rad * 0.4, w / 2, h / 2, rad);
+                fog.addColorStop(0, 'rgba(0,0,0,0)');
+                fog.addColorStop(1, zonePhase === 1 ? 'rgba(9,13,22,0.82)' : 'rgba(15,23,42,0.45)');
+                ctx.fillStyle = fog;
+                ctx.fillRect(0, 0, w, h);
+            }
+
+            // Mini-map (Top-right corner below stats)
+            drawMiniMap(w);
+        }
+
+        function drawMiniMap(w) {
+            const size = 120;
+            const mx = w - size - 16;
+            const my = 76;
+            const scale = size / WORLD_SIZE;
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+            ctx.fillRect(mx, my, size, size);
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(mx, my, size, size);
+
+            // Zone
+            ctx.strokeStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(mx + WORLD_SIZE / 2 * scale, my + WORLD_SIZE / 2 * scale, zoneRadius * scale, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Safe houses
+            ctx.fillStyle = '#fb923c';
+            safeHouses.forEach(s => {
+                ctx.fillRect(mx + s.x * scale - 2, my + s.y * scale - 2, 4, 4);
+            });
+
+            // Vault & Beacon
+            if (!vault.opened) {
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillRect(mx + vault.x * scale - 3, my + vault.y * scale - 3, 6, 6);
+            }
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(mx + beacon.x * scale - 3, my + beacon.y * scale - 3, 6, 6);
+
+            // Enemies
+            ctx.fillStyle = '#ef4444';
+            enemies.forEach(e => {
+                ctx.fillRect(mx + e.x * scale - 1.5, my + e.y * scale - 1.5, 3, 3);
+            });
+
+            // Co-op teammates on minimap
+            mpGetRemotePlayers().forEach(remote => {
+                ctx.fillStyle = '#34d399';
+                ctx.beginPath();
+                ctx.arc(mx + remote.x * scale, my + remote.y * scale, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Player
+            if (player) {
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(mx + player.x * scale, my + player.y * scale, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function gameLoop(time) {
+            if (gameState !== 'playing') return;
+            const dt = Math.min(0.05, Math.max(0, (time - lastTime) / 1000));
+            lastTime = time;
+            if (dt > 0) {
+                const instFps = 1 / dt;
+                fpsSmooth = fpsSmooth * 0.9 + instFps * 0.1;
+            }
+            update(dt);
+            mpSyncLocalPlayer(time);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 9. EVENT LISTENERS & TOUCH JOYSTICKS
+        // ==========================================
+        function setupTouchJoysticks() {
+            const moveZone = document.getElementById('moveJoystickZone');
+            const moveKnob = document.getElementById('moveJoystickKnob');
+            const aimZone = document.getElementById('aimJoystickZone');
+            const aimKnob = document.getElementById('aimJoystickKnob');
+            const maxRadius = 42;
+
+            function handleMoveTouch(e) {
+                for (const t of e.changedTouches) {
+                    if (touchJoy.moveId === null && e.type === 'touchstart') {
+                        touchJoy.moveId = t.identifier;
+                    }
+                    if (t.identifier === touchJoy.moveId) {
+                        const rect = moveZone.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        let dx = t.clientX - cx;
+                        let dy = t.clientY - cy;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist > maxRadius) {
+                            dx = (dx / dist) * maxRadius;
+                            dy = (dy / dist) * maxRadius;
+                        }
+                        moveKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+                        touchJoy.moveX = dx / maxRadius;
+                        touchJoy.moveY = dy / maxRadius;
+                    }
+                }
+            }
+
+            function releaseMoveTouch(e) {
+                for (const t of e.changedTouches) {
+                    if (t.identifier === touchJoy.moveId) {
+                        touchJoy.moveId = null;
+                        touchJoy.moveX = 0;
+                        touchJoy.moveY = 0;
+                        moveKnob.style.transform = 'translate(0px, 0px)';
+                    }
+                }
+            }
+
+            moveZone.addEventListener('touchstart', e => { e.preventDefault(); handleMoveTouch(e); }, { passive: false });
+            moveZone.addEventListener('touchmove', e => { e.preventDefault(); handleMoveTouch(e); }, { passive: false });
+            moveZone.addEventListener('touchend', e => { e.preventDefault(); releaseMoveTouch(e); }, { passive: false });
+            moveZone.addEventListener('touchcancel', e => { e.preventDefault(); releaseMoveTouch(e); }, { passive: false });
+
+            function handleAimTouch(e) {
+                for (const t of e.changedTouches) {
+                    if (touchJoy.aimId === null && e.type === 'touchstart') {
+                        touchJoy.aimId = t.identifier;
+                        touchJoy.aimActive = true;
+                    }
+                    if (t.identifier === touchJoy.aimId) {
+                        const rect = aimZone.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        let dx = t.clientX - cx;
+                        let dy = t.clientY - cy;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist > maxRadius) {
+                            dx = (dx / dist) * maxRadius;
+                            dy = (dy / dist) * maxRadius;
+                        }
+                        aimKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+                        touchJoy.aimX = dx / maxRadius;
+                        touchJoy.aimY = dy / maxRadius;
+                    }
+                }
+            }
+
+            function releaseAimTouch(e) {
+                for (const t of e.changedTouches) {
+                    if (t.identifier === touchJoy.aimId) {
+                        touchJoy.aimId = null;
+                        touchJoy.aimActive = false;
+                        touchJoy.aimX = 0;
+                        touchJoy.aimY = 0;
+                        aimKnob.style.transform = 'translate(0px, 0px)';
+                    }
+                }
+            }
+
+            aimZone.addEventListener('touchstart', e => { e.preventDefault(); handleAimTouch(e); }, { passive: false });
+            aimZone.addEventListener('touchmove', e => { e.preventDefault(); handleAimTouch(e); }, { passive: false });
+            aimZone.addEventListener('touchend', e => { e.preventDefault(); releaseAimTouch(e); }, { passive: false });
+            aimZone.addEventListener('touchcancel', e => { e.preventDefault(); releaseAimTouch(e); }, { passive: false });
+        }
+
+        function triggerInteractTouch() {
+            touchJoy.interactHold = true;
+            setTimeout(() => { touchJoy.interactHold = false; }, 350);
+        }
+
+        window.addEventListener('resize', () => { resizeCanvas(); syncMobileUI(); });
+
+        window.addEventListener('keydown', e => {
+            const k = e.key.toLowerCase();
+            keys[k] = true;
+            if (k === 'p' || k === 'escape') {
+                e.preventDefault();
+                togglePause();
+                return;
+            }
+            if (gameState !== 'playing') return;
+            if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+            if (k === '1') switchWeapon('rifle');
+            if (k === '2') switchWeapon('shotgun');
+            if (k === '3') switchWeapon('sniper');
+            if (k === 'e') activateShield();
+            if (k === 'g') useEMP();
+            if (k === 't') deployTurret();
+            if (k === 'r') startReload();
+            if (k === 'h') useMedkit();
+            if (k === 'q') dropHeavyItem();
+            if (k === 'shift' && player.dashCooldown <= 0) {
+                player.dashTimer = 0.16;
+                player.dashCooldown = 1.4;
+                spawnParticles(player.x, player.y, '#38bdf8', 8, 120);
+            }
+            if (k === ' ' && player.pulseCooldown <= 0) {
+                player.pulseCooldown = 5;
+                AudioSys.pulse();
+                if (metaData.settings.shake) cam.shake = 6;
+                spawnParticles(player.x, player.y, '#38bdf8', 18, 250);
+                enemies.forEach(en => {
+                    const d = Math.hypot(en.x - player.x, en.y - player.y);
+                    if (d < 160) {
+                        const a = Math.atan2(en.y - player.y, en.x - player.x);
+                        en.x += Math.cos(a) * 90;
+                        en.y += Math.sin(a) * 90;
+                        en.hp -= 15;
+                    }
+                });
+            }
+        });
+        window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+        window.addEventListener('blur', () => {
+            mouse.down = false;
+            Object.keys(keys).forEach(key => keys[key] = false);
+            touchJoy.moveX = touchJoy.moveY = touchJoy.aimX = touchJoy.aimY = 0;
+            touchJoy.aimActive = false;
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && gameState === 'playing') pauseGame(true);
+        });
+        window.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+        window.addEventListener('mousedown', e => {
+            if (gameState === 'playing' && !e.target.closest('button, [onclick]')) mouse.down = true;
+        });
+        window.addEventListener('mouseup', () => { mouse.down = false; });
+
+        // Boot lobby
+        setupTouchJoysticks();
+        selectClass(selectedClass);
+        renderMetaUI();
+    </script>
+
+<style>
+#expHubBtn{position:fixed;right:14px;top:14px;z-index:80;background:linear-gradient(135deg,#0e7490,#4338ca);color:#fff;border:1px solid #67e8f9;border-radius:12px;padding:10px 14px;font-weight:800;box-shadow:0 8px 25px #0008}
+#expansionHub{position:fixed;inset:0;z-index:120;background:#020617ee;display:none;overflow:auto;padding:18px;color:#e2e8f0;font-family:Inter, sans-serif}
+#expansionHub.open{display:block}.ex-wrap{max-width:1050px;margin:24px auto;background:#0f172a;border:1px solid #334155;border-radius:18px;padding:18px;box-shadow:0 20px 70px #000b}
+.ex-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.ex-tabs button,.ex-action{background:#1e293b;border:1px solid #475569;border-radius:9px;padding:9px 12px;color:#e2e8f0;font-weight:700}.ex-tabs button.active{background:#155e75;border-color:#22d3ee}.ex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.ex-card{background:#111c30;border:1px solid #334155;border-radius:12px;padding:13px}.ex-card h3{font-weight:800;color:#67e8f9;margin-bottom:6px}.ex-muted{font-size:12px;color:#94a3b8}.ex-action{margin-top:8px;background:#164e63}.ex-action:disabled{opacity:.4}.ex-close{float:right;background:#7f1d1d!important}.ex-stat{font-size:22px;font-weight:900;color:#fbbf24}.ex-input{background:#020617;border:1px solid #475569;border-radius:8px;padding:9px;color:white;width:100%;margin-top:5px}
+@media(max-width:600px){#expansionHub{padding:6px}.ex-wrap{margin:12px auto;padding:12px}#expHubBtn{top:auto;bottom:16px;right:12px}}
+</style>
+<button id="expHubBtn" type="button" onclick="EX.open()">✦ TRUNG TÂM MỞ RỘNG</button>
+<section id="expansionHub" aria-hidden="true">
+ <div class="ex-wrap">
+  <button class="ex-action ex-close" onclick="EX.close()">Đóng ✕</button>
+  <div class="text-xs tracking-widest text-cyan-300 font-bold">CHẠM TRÁN VÔ TẬN • EXPANSION 2.0</div>
+  <h2 class="text-2xl md:text-3xl font-bold mt-1">Trung tâm chỉ huy & sinh tồn</h2>
+  <p class="ex-muted mt-1">Các hệ thống mở rộng được lưu trên thiết bị này. Chúng chưa tự đồng bộ giữa các máy trong co-op.</p>
+  <div class="ex-grid mt-4">
+   <div class="ex-card"><div class="ex-muted">VẬT LIỆU</div><div class="ex-stat" id="exScrap">0</div><div class="ex-muted">Scrap</div></div>
+   <div class="ex-card"><div class="ex-muted">NĂNG LƯỢNG</div><div class="ex-stat" id="exEnergy">0</div><div class="ex-muted">Core năng lượng</div></div>
+   <div class="ex-card"><div class="ex-muted">CẤP CĂN CỨ</div><div class="ex-stat" id="exBaseLevel">1</div><div class="ex-muted">Nâng cấp công trình</div></div>
+   <div class="ex-card"><div class="ex-muted">KỶ NGUYÊN</div><div class="ex-stat" id="exEra">Tái thiết</div><div class="ex-muted" id="exSeason">Mùa hiện tại</div></div>
+  </div>
+  <nav class="ex-tabs" aria-label="Các hệ thống mở rộng">
+   <button data-tab="base" class="active" onclick="EX.tab('base')">🏠 Căn cứ</button><button data-tab="craft" onclick="EX.tab('craft')">⚒ Chế tạo</button><button data-tab="companions" onclick="EX.tab('companions')">🤖 Đồng hành</button><button data-tab="quests" onclick="EX.tab('quests')">📜 Nhiệm vụ</button><button data-tab="clan" onclick="EX.tab('clan')">🛡 Clan</button><button data-tab="world" onclick="EX.tab('world')">🌦 Thế giới</button>
+  </nav>
+  <div id="exContent" class="ex-grid"></div>
+  <div class="flex flex-wrap gap-2 mt-4"><button class="ex-action" onclick="EX.exportSave()">Xuất bản sao lưu</button><label class="ex-action cursor-pointer">Nhập bản sao lưu<input type="file" accept="application/json" hidden onchange="EX.importSave(this)"></label><button class="ex-action" onclick="EX.reset()">Đặt lại hệ thống mở rộng</button></div>
+  <p id="exNotice" class="ex-muted mt-3" role="status">Dữ liệu mở rộng được lưu cục bộ trên trình duyệt.</p>
+ </div>
+</section>
+<script>
+(()=>{
+ const KEY='ctvt_expansion_v2';
+ const defaults=()=>({scrap:120,energy:12,base:1,buildings:{workshop:0,medbay:0,watch:0,garden:0},recipes:[],companion:'drone',companionLevel:1,quests:{},clan:'',clanRole:'Người sống sót',era:0,worldNotes:[],crafted:0});
+ let d;try{d={...defaults(),...JSON.parse(localStorage.getItem(KEY)||'{}')};d.buildings={...defaults().buildings,...(d.buildings||{})};d.quests=d.quests||{};}catch{d=defaults()}
+ const $=id=>document.getElementById(id), safe=n=>Math.max(0,Math.floor(Number(n)||0));
+ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){notice('Không thể lưu: bộ nhớ trình duyệt có thể đã đầy.');}renderStats();};
+ const notice=t=>{if($('exNotice'))$('exNotice').textContent=t};
+ const seasonNames=['Mùa Mưa Axit','Mùa Khô Đỏ','Mùa Băng','Mùa Bão Điện'];
+ const recipes=[
+  {id:'medkit',name:'Bộ cứu thương',desc:'Vật tư hồi phục cho chuyến đi.',cost:35,energy:1},
+  {id:'ammo',name:'Hộp đạn tiêu chuẩn',desc:'Đạn dự trữ cho đội.',cost:25,energy:0},
+  {id:'turret',name:'Linh kiện ụ súng',desc:'Bộ linh kiện phòng thủ căn cứ.',cost:65,energy:3},
+  {id:'scanner',name:'Máy quét di tích',desc:'Thiết bị khảo sát vùng chưa biết.',cost:50,energy:4},
+  {id:'relic',name:'Bộ ổn định di vật',desc:'Dùng để nghiên cứu công nghệ cổ.',cost:90,energy:7}
+ ];
+ const buildings=[
+  {id:'workshop',name:'Xưởng chế tạo',icon:'⚒',desc:'Giảm 5% chi phí chế tạo mỗi cấp.',cost:70,energy:2,max:5},
+  {id:'medbay',name:'Trạm quân y',icon:'✚',desc:'Mở rộng năng lực hậu cần hồi phục.',cost:80,energy:3,max:5},
+  {id:'watch',name:'Tháp canh',icon:'⌖',desc:'Tăng cấp phòng thủ căn cứ.',cost:90,energy:4,max:5},
+  {id:'garden',name:'Nhà kính',icon:'♧',desc:'Nguồn cung sinh tồn dài hạn.',cost:55,energy:1,max:5}
+ ];
+ const companions=[{id:'drone',name:'Trinh sát D-7',desc:'Trinh sát và đánh dấu điểm quan tâm.',cost:0},{id:'medbot',name:'Y tế M-2',desc:'Hỗ trợ hậu cần và sơ cứu.',cost:100},{id:'hound',name:'Cơ giới Hound',desc:'Tuần tra và bảo vệ căn cứ.',cost:140},{id:'orb',name:'Lõi ORB',desc:'Phân tích tín hiệu di tích.',cost:180}];
+ const quests=[{id:'survey',name:'Khảo sát vùng rìa',desc:'Ghi nhận một khu vực mới.',reward:45,energy:2},{id:'salvage',name:'Thu hồi phế liệu',desc:'Hoàn thành một chuyến thu thập.',reward:55,energy:1},{id:'defend',name:'Phòng thủ tiền đồn',desc:'Bảo vệ căn cứ qua một đợt tấn công.',reward:70,energy:3},{id:'research',name:'Nghiên cứu công nghệ',desc:'Chế tạo một thiết bị mới.',reward:65,energy:3}];
+ function renderStats(){if(!$('exScrap'))return;$('exScrap').textContent=d.scrap;$('exEnergy').textContent=d.energy;$('exBaseLevel').textContent=d.base;$('exEra').textContent=['Tái thiết','Mở rộng','Công nghệ cổ','Liên minh'][Math.min(3,d.era)];$('exSeason').textContent=seasonNames[Math.floor(Date.now()/86400000/14)%4];}
+ function card(title,desc,foot,button,disabled=false){return `<article class="ex-card"><h3>${title}</h3><p class="text-sm">${desc}</p><p class="ex-muted mt-2">${foot}</p>${button?`<button class="ex-action" ${disabled?'disabled':''} onclick="${button}">Thực hiện</button>`:''}</article>`}
+ function render(tab){renderStats();let html='';
+ if(tab==='base'){
+  html+=card('🏰 Nâng cấp trung tâm','Tăng cấp căn cứ để mở rộng quy mô và bước sang kỷ nguyên mới.',`Chi phí: ${d.base*120} Scrap + ${d.base*5} Core`,'EX.upgradeBase()',d.scrap<d.base*120||d.energy<d.base*5||d.base>=10);
+  buildings.forEach(b=>{let lv=d.buildings[b.id]||0,c=b.cost*(lv+1);html+=card(`${b.icon} ${b.name} • Cấp ${lv}/${b.max}`,b.desc,`Nâng cấp: ${c} Scrap + ${b.energy*(lv+1)} Core`,`EX.upgradeBuilding('${b.id}')`,lv>=b.max||d.scrap<c||d.energy<b.energy*(lv+1));});
+ } else if(tab==='craft'){
+  recipes.forEach(r=>{let c=Math.max(1,Math.ceil(r.cost*(1-(d.buildings.workshop||0)*.05)));html+=card(`⚙ ${r.name}`,r.desc,`Giá: ${c} Scrap + ${r.energy} Core • Đã chế tạo: ${d.recipes.filter(x=>x===r.id).length}`,`EX.craft('${r.id}')`,d.scrap<c||d.energy<r.energy);});
+ } else if(tab==='companions'){
+  companions.forEach(c=>html+=card(`🤖 ${c.name}`,c.desc,d.companion===c.id?'Đang đồng hành':`Mở khóa: ${c.cost} Scrap`,`EX.companion('${c.id}')`,d.companion!==c.id&&d.scrap<c.cost));
+  html+=card('Nâng cấp đồng hành',`Cấp hiện tại: ${d.companionLevel}. Tăng chất lượng hỗ trợ và phân tích.`,`Chi phí: ${d.companionLevel*90} Scrap + 2 Core`,'EX.levelCompanion()',d.scrap<d.companionLevel*90||d.energy<2||d.companionLevel>=10);
+ } else if(tab==='quests'){
+  quests.forEach(q=>{let done=!!d.quests[q.id];html+=card(`${done?'✅':'📜'} ${q.name}`,q.desc,done?'Đã nhận thưởng':`Thưởng: ${q.reward} Scrap + ${q.energy} Core`,`EX.claimQuest('${q.id}')`,done);});
+ } else if(tab==='clan'){
+  html+=`<article class="ex-card" style="grid-column:1/-1"><h3>🛡 Hồ sơ clan trên thiết bị</h3><p class="ex-muted">Tên clan chỉ là hồ sơ cục bộ; chưa phải hệ thống clan online hay đồng bộ giữa người chơi.</p><label class="text-sm">Tên clan<input id="exClanInput" class="ex-input" maxlength="20" value="${String(d.clan).replace(/[&<>"']/g,'') }" placeholder="VD: PHOENIX"></label><button class="ex-action" onclick="EX.saveClan()">Lưu hồ sơ clan</button><p class="ex-muted mt-2">Vai trò: ${d.clanRole}</p></article>`;
+  html+=card('Hướng phát triển clan','Tổ chức nhiệm vụ, quy tắc, kho đóng góp và vai trò thành viên.','Đang ở chế độ hồ sơ cá nhân','',true);
+ } else if(tab==='world'){
+  html+=card('🌦 Chu kỳ mùa','Thời tiết và mùa thay đổi theo chu kỳ 14 ngày của lịch hệ thống.',seasonNames[Math.floor(Date.now()/86400000/14)%4],'');
+  html+=card('🧭 Nhật ký thám hiểm','Ghi chú các điểm đáng chú ý để lập kế hoạch chuyến đi.',`${d.worldNotes.length} ghi chú đã lưu`,'EX.addNote()');
+  html+=card('📚 Kỷ nguyên thế giới','Nâng cấp căn cứ để mở khóa các giai đoạn phát triển tiếp theo.',`Kỷ nguyên ${d.era+1}/4`,'');
+  html+=`<article class="ex-card" style="grid-column:1/-1"><h3>Nhật ký bản đồ</h3><ul class="list-disc pl-5 text-sm">${d.worldNotes.slice(-8).map(x=>`<li>${String(x).replace(/[&<>"']/g,'')}</li>`).join('')||'<li class="ex-muted">Chưa có ghi chú.</li>'}</ul></article>`;
+ }
+ $('exContent').innerHTML=html;
+ }
+ window.EX={open(){ $('expansionHub').classList.add('open');$('expansionHub').setAttribute('aria-hidden','false');render('base');},close(){ $('expansionHub').classList.remove('open');$('expansionHub').setAttribute('aria-hidden','true');},tab(t){document.querySelectorAll('.ex-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));render(t);},upgradeBase(){let c=d.base*120,e=d.base*5;if(d.scrap<c||d.energy<e||d.base>=10)return;d.scrap-=c;d.energy-=e;d.base++;d.era=Math.min(3,Math.floor((d.base-1)/3));save();render('base');notice('Trung tâm căn cứ đã được nâng cấp.');},upgradeBuilding(id){let b=buildings.find(x=>x.id===id),lv=d.buildings[id]||0,c=b.cost*(lv+1),e=b.energy*(lv+1);if(!b||lv>=b.max||d.scrap<c||d.energy<e)return;d.scrap-=c;d.energy-=e;d.buildings[id]=lv+1;save();render('base');notice('Đã nâng cấp công trình.');},craft(id){let r=recipes.find(x=>x.id===id);if(!r)return;let c=Math.max(1,Math.ceil(r.cost*(1-(d.buildings.workshop||0)*.05)));if(d.scrap<c||d.energy<r.energy)return;d.scrap-=c;d.energy-=r.energy;d.recipes.push(id);d.crafted++;save();render('craft');notice('Chế tạo thành công: '+r.name+'.');},companion(id){let c=companions.find(x=>x.id===id);if(!c)return;if(d.companion!==id){if(d.scrap<c.cost)return;d.scrap-=c.cost;d.companion=id;}save();render('companions');notice('Đã chọn đồng hành '+c.name+'.');},levelCompanion(){let c=d.companionLevel*90;if(d.scrap<c||d.energy<2||d.companionLevel>=10)return;d.scrap-=c;d.energy-=2;d.companionLevel++;save();render('companions');},claimQuest(id){let q=quests.find(x=>x.id===id);if(!q||d.quests[id])return;d.quests[id]=true;d.scrap+=q.reward;d.energy+=q.energy;save();render('quests');notice('Đã nhận thưởng nhiệm vụ. Lưu ý: nhiệm vụ hiện nhận thủ công, chưa tự xác minh hành động trong trận.');},saveClan(){let el=$('exClanInput');d.clan=(el?.value||'').replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,20);save();render('clan');notice('Đã lưu hồ sơ clan cục bộ.');},addNote(){let v=prompt('Ghi chú địa điểm hoặc sự kiện:');if(v&&v.trim()){d.worldNotes.push(v.trim().slice(0,100));d.worldNotes=d.worldNotes.slice(-50);save();render('world');}},exportSave(){let blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ctvt-expansion-save.json';a.click();URL.revokeObjectURL(a.href);},importSave(input){let f=input.files?.[0];if(!f)return;let rd=new FileReader();rd.onload=()=>{try{let x=JSON.parse(rd.result);if(!x||typeof x!=='object'||!Number.isFinite(Number(x.scrap))||!Number.isFinite(Number(x.energy)))throw Error();d={...defaults(),...x,buildings:{...defaults().buildings,...(x.buildings||{})}};save();render('base');notice('Đã nhập bản sao lưu.');}catch{notice('File sao lưu không hợp lệ.');}};rd.readAsText(f);},reset(){if(!confirm('Đặt lại riêng dữ liệu hệ thống mở rộng? Tiến trình game gốc không bị xóa.'))return;d=defaults();save();render('base');notice('Đã đặt lại dữ liệu mở rộng.');}};
+ renderStats();
+})();
+</script>
+
+</body>
+</html>
